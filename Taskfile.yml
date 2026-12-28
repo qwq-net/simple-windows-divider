@@ -33,9 +33,13 @@ tasks:
       - cargo build --release
 
   build-win:
-    desc: "WSL2 上での Windows 用リリースビルド（x86_64-pc-windows-gnu）"
+    desc: "WSL2 上での Windows 用リリースビルド（x86_64-pc-windows-msvc）"
     cmds:
-      - cargo xwin build --release --target x86_64-pc-windows-msvc
+      # mt.exe（マニフェストツール）が無い環境ではリンクできないため、マニフェストの埋め込みを省く。
+      - |
+        command -v mt.exe >/dev/null 2>&1 || export WINDIVIDER_SKIP_MANIFEST=1
+        cargo xwin build --release --target x86_64-pc-windows-msvc
+
   ci:
     desc: "CI 相当（test + lint）"
     cmds:

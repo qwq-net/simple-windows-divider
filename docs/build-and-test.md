@@ -24,6 +24,7 @@ cargo clippy --all-targets
 task test      # cargo test
 task lint      # clippy（既定 + windows-gnu）
 task ci        # test + lint（CI と同じ）
+task build-win # WSL2 から Windows 用にリリースビルド（mt.exe が無ければマニフェスト無し）
 task version   # Cargo.toml の版を表示
 ```
 
