@@ -5,13 +5,13 @@
 //! `app` 側が検出する。
 
 use crate::logic::config::schema::Hotkeys;
-use crate::logic::layout::grid::{Family, StepSize};
+use crate::logic::layout::arrow::{Direction, StepSize};
 
 /// ホットキー押下時に行う操作。
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum HotkeyAction {
     /// 矢印方向にグリッド占有範囲を動かす（左右=列軸・上下=行軸）。動かす大きさは [`StepSize`] で決まる。
-    Move(Family, StepSize),
+    Move(Direction, StepSize),
 }
 
 /// 1 つのホットキー割り当て（ログ用の名前・キーチョード・アクション）。
@@ -23,18 +23,18 @@ pub struct Binding {
 
 /// 設定の [`Hotkeys`]（矢印 4 方向 × 1 セル移動・半分サイズ）を割り当ての並びへ展開する。順序は登録 id の割り当て順を兼ねる。
 pub fn bindings(h: &Hotkeys) -> Vec<Binding> {
-    use Family as F;
+    use Direction::{Down, Left, Right, Up};
     use HotkeyAction::Move;
     use StepSize::{Cell, Half};
     vec![
-        Binding { name: "left", chord: h.left.clone(), action: Move(F::Left, Cell) },
-        Binding { name: "right", chord: h.right.clone(), action: Move(F::Right, Cell) },
-        Binding { name: "up", chord: h.up.clone(), action: Move(F::Top, Cell) },
-        Binding { name: "down", chord: h.down.clone(), action: Move(F::Bottom, Cell) },
-        Binding { name: "half_left", chord: h.half_left.clone(), action: Move(F::Left, Half) },
-        Binding { name: "half_right", chord: h.half_right.clone(), action: Move(F::Right, Half) },
-        Binding { name: "half_up", chord: h.half_up.clone(), action: Move(F::Top, Half) },
-        Binding { name: "half_down", chord: h.half_down.clone(), action: Move(F::Bottom, Half) },
+        Binding { name: "left", chord: h.left.clone(), action: Move(Left, Cell) },
+        Binding { name: "right", chord: h.right.clone(), action: Move(Right, Cell) },
+        Binding { name: "up", chord: h.up.clone(), action: Move(Up, Cell) },
+        Binding { name: "down", chord: h.down.clone(), action: Move(Down, Cell) },
+        Binding { name: "half_left", chord: h.half_left.clone(), action: Move(Left, Half) },
+        Binding { name: "half_right", chord: h.half_right.clone(), action: Move(Right, Half) },
+        Binding { name: "half_up", chord: h.half_up.clone(), action: Move(Up, Half) },
+        Binding { name: "half_down", chord: h.half_down.clone(), action: Move(Down, Half) },
     ]
 }
 
@@ -58,17 +58,17 @@ mod tests {
     }
 
     #[test]
-    fn maps_arrows_to_families() {
+    fn maps_arrows_to_directions() {
         let b = bindings(&Hotkeys::default());
         let find = |name: &str| b.iter().find(|x| x.name == name).unwrap().action;
-        assert_eq!(find("left"), HotkeyAction::Move(Family::Left, StepSize::Cell));
-        assert_eq!(find("right"), HotkeyAction::Move(Family::Right, StepSize::Cell));
-        assert_eq!(find("up"), HotkeyAction::Move(Family::Top, StepSize::Cell));
-        assert_eq!(find("down"), HotkeyAction::Move(Family::Bottom, StepSize::Cell));
-        assert_eq!(find("half_left"), HotkeyAction::Move(Family::Left, StepSize::Half));
-        assert_eq!(find("half_right"), HotkeyAction::Move(Family::Right, StepSize::Half));
-        assert_eq!(find("half_up"), HotkeyAction::Move(Family::Top, StepSize::Half));
-        assert_eq!(find("half_down"), HotkeyAction::Move(Family::Bottom, StepSize::Half));
+        assert_eq!(find("left"), HotkeyAction::Move(Direction::Left, StepSize::Cell));
+        assert_eq!(find("right"), HotkeyAction::Move(Direction::Right, StepSize::Cell));
+        assert_eq!(find("up"), HotkeyAction::Move(Direction::Up, StepSize::Cell));
+        assert_eq!(find("down"), HotkeyAction::Move(Direction::Down, StepSize::Cell));
+        assert_eq!(find("half_left"), HotkeyAction::Move(Direction::Left, StepSize::Half));
+        assert_eq!(find("half_right"), HotkeyAction::Move(Direction::Right, StepSize::Half));
+        assert_eq!(find("half_up"), HotkeyAction::Move(Direction::Up, StepSize::Half));
+        assert_eq!(find("half_down"), HotkeyAction::Move(Direction::Down, StepSize::Half));
     }
 
     #[test]

@@ -6,6 +6,9 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::logic::layout::geometry::Rect;
+use crate::logic::layout::grid::Grid;
+
 /// 設定全体。`%APPDATA%\windows-divider\config\config.toml` に対応する。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
 #[serde(default)]
@@ -26,6 +29,19 @@ pub struct GridConfig {
     pub rows: u32,
     /// 真なら、各ウィンドウが今いるモニタの解像度アスペクト比から分割数を自動判定する（`columns`/`rows` は使わない）。
     pub auto_aspect: bool,
+}
+
+impl GridConfig {
+    /// 全体の矩形が `monitor` のモニタで使う分割数を決める。
+    ///
+    /// `auto_aspect` が真ならアスペクト比から自動判定し（[`Grid::for_aspect`]）、`columns`/`rows` は無視する。
+    pub fn grid_for(&self, monitor: Rect) -> Grid {
+        if self.auto_aspect {
+            Grid::for_aspect(monitor.width(), monitor.height())
+        } else {
+            Grid::new(self.columns, self.rows)
+        }
+    }
 }
 
 impl Default for GridConfig {
@@ -153,6 +169,17 @@ mod tests {
         assert_eq!(cfg.hotkeys.left, "Win+Alt+Left");
         assert_eq!(cfg.hotkeys.half_left, "Ctrl+Alt+Shift+Left");
         assert_eq!(cfg.hotkeys.half_down, "Ctrl+Alt+Shift+Down");
+    }
+
+    #[test]
+    fn grid_for_uses_configured_divisions_unless_auto() {
+        let ultrawide = Rect { left: 0, top: 0, right: 3840, bottom: 1080 }; // 32:9 → 自動なら 4×2
+        let manual = GridConfig { columns: 5, rows: 3, auto_aspect: false };
+        assert_eq!(manual.grid_for(ultrawide), Grid::new(5, 3));
+        let auto = GridConfig { auto_aspect: true, ..manual };
+        assert_eq!(auto.grid_for(ultrawide), Grid::new(4, 2));
+        let wide = Rect { left: 0, top: 0, right: 1920, bottom: 1080 }; // 16:9 → 2×2
+        assert_eq!(auto.grid_for(wide), Grid::new(2, 2));
     }
 
     #[test]

@@ -95,7 +95,7 @@ pub fn set_window_rect(hwnd: HWND, rect: Rect) -> windows::core::Result<()> {
 }
 
 /// ウィンドウが最大化状態か。
-pub fn is_maximized(hwnd: HWND) -> bool {
+fn is_maximized(hwnd: HWND) -> bool {
     let mut wp = WINDOWPLACEMENT {
         length: size_of::<WINDOWPLACEMENT>() as u32,
         ..Default::default()
@@ -104,10 +104,14 @@ pub fn is_maximized(hwnd: HWND) -> bool {
 }
 
 /// 最大化されていれば通常状態へ戻す（グリッド適用の前処理。最大化のままだとサイズ指定が効かないため）。
-pub fn restore_if_maximized(hwnd: HWND) {
-    if is_maximized(hwnd) {
+///
+/// 戻り値は、呼び出し前に最大化されていたか。
+pub fn restore_if_maximized(hwnd: HWND) -> bool {
+    let was_maximized = is_maximized(hwnd);
+    if was_maximized {
         unsafe {
             let _ = ShowWindow(hwnd, SW_RESTORE);
         }
     }
+    was_maximized
 }

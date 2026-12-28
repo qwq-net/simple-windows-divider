@@ -1,9 +1,11 @@
 //! ウィンドウ配置の純ロジック（Win32 非依存）。
 //!
 //! - [`geometry`] — 矩形型 [`geometry::Rect`] と分割プリミティブ。
-//! - [`grid`] — グリッド占有範囲 [`grid::GridSpan`] と矢印キー操作 [`grid::step`]。
-//! - [`placement`] — そのモニタで使う分割数の決定（[`placement::grid_dims`]）。
+//! - [`grid`] — 分割数 [`grid::Grid`] と占有範囲 [`grid::GridSpan`]、矩形との相互変換。
+//! - [`arrow`] — 矢印キーの方向 [`arrow::Direction`] と、占有範囲を動かす操作。
+//! - [`monitor`] — 隣接モニタの判定。
 
+pub mod arrow;
 pub mod geometry;
 pub mod grid;
-pub mod placement;
+pub mod monitor;
