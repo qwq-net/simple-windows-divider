@@ -1,84 +1,110 @@
 # ビルドとテスト
 
-## 実機 Windows でのビルド（MSVC）
+実行ファイルのビルド、テスト、CI とリリースの手順を説明します。開発時の基本的な操作は [go-task](https://taskfile.dev) から実行できます。
+
+| コマンド | 内容 |
+|---|---|
+| `task test` | `cargo test` を実行します。 |
+| `task lint` | clippy を既定のターゲットと windows-gnu で実行します。 |
+| `task ci` | CI と同じく、test と lint を実行します。 |
+| `task build` | リリースビルドを実行します。 |
+| `task build-win` | WSL2 から Windows 用のリリースビルドを実行します。`mt.exe` がない環境では、マニフェストを埋め込まずにビルドします。 |
+| `task version` | `Cargo.toml` のバージョンを表示します。 |
+
+## ビルド
+
+### Windows でのビルド
+
+MSVC ツールチェーンでビルドします。
 
 ```powershell
 rustup toolchain install stable
 cargo build --release
 ```
 
-生成物は `target\release\windows-divider.exe` です。トレイ常駐の GUI アプリで、リリースビルドではコンソールウィンドウを出しません。
+`target\release\windows-divider.exe` が生成されます。トレイに常駐する GUI アプリであり、リリースビルドではコンソールウィンドウを表示しません。
+
+### WSL2 からのビルド
+
+WSL2 や Linux からは cargo-xwin を使用して MSVC 向けにリンクできます。必要な Windows SDK は自動で取得されます。
+
+```bash
+cargo install cargo-xwin
+rustup target add x86_64-pc-windows-msvc
+cargo xwin build --release --target x86_64-pc-windows-msvc
+```
+
+### マニフェスト
+
+`build.rs` は Windows ターゲットのビルドで、Per-Monitor v2 DPI awareness とロングパスへの対応を宣言したアプリケーションマニフェストを実行ファイルに埋め込みます。
+
+クロスビルド環境に `mt.exe`（マニフェストツール）がない場合はリンクに失敗しますが、環境変数 `WINDIVIDER_SKIP_MANIFEST=1` を指定すると、マニフェストなしでリンクできます。DPI awareness は実行時にも設定するため、この方法で作成した実行ファイルも動作します。Windows 上の MSVC ビルドでは通常どおり埋め込まれます。
+
+### アイコン
+
+`build.rs` は MSVC ターゲットのビルドで `assets/icon/icon.ico` も実行ファイルに埋め込みます。エクスプローラーとトレイには、同じアイコンが表示されます。`x86_64-pc-windows-gnu` でリンクした実行ファイルには埋め込まれず、トレイアイコンも表示されません。
+
+アイコンの原画は `assets/icon/` の SVG です。小さいサイズでも輪郭が鮮明に表示されるよう、基準のドット数ごとにファイルを分けています。原画を変更した場合は、次の対応に従って各サイズを書き出し、`icon.ico` を再作成します。
+
+| 原画 | 書き出すサイズ |
+|---|---|
+| `icon-16.svg` | 16、32、64、256 |
+| `icon-20.svg` | 20、40 |
+| `icon-24.svg` | 24、48 |
 
 ## テスト
 
-座標計算・グリッド操作・ホットキーのパース・設定の入出力は Win32 に依存しない純ロジックなので、どの OS でもテストできます。
+### ユニットテストと lint
+
+座標計算、グリッド操作、ホットキーの解析、設定の入出力は Win32 に依存しない純ロジックであり、どの OS でもテストを実行できます。
 
 ```bash
 cargo test
 cargo clippy --all-targets
 ```
 
-開発では Taskfile（要 [go-task](https://taskfile.dev)）を使えます。
+### Windows 依存コードの確認
+
+`#[cfg(windows)]` で区切られた Windows 依存のコードも、Windows ターゲットを指定すれば Linux から型チェックと lint を実行できます。リンクを行わないため mingw は不要です。
 
 ```bash
-task test      # cargo test
-task lint      # clippy（既定 + windows-gnu）
-task ci        # test + lint（CI と同じ）
-task build-win # WSL2 から Windows 用にリリースビルド（mt.exe が無ければマニフェスト無し）
-task version   # Cargo.toml の版を表示
+rustup target add x86_64-pc-windows-gnu
+cargo check --target x86_64-pc-windows-gnu
+cargo clippy --target x86_64-pc-windows-gnu
 ```
+
+### 実機での確認
+
+純ロジック以外の動作は Windows 11 の実機でのみ確認できます。変更後は次の項目を確認してください。
+
+1. 二重に起動した場合、2 つ目がただちに終了する。
+2. 機能 A：画面端へドラッグしてもスナップしない。トレイメニューの「終了」を選択すると、元の設定に戻る。異常終了した場合は、次回の起動時に復元される。
+3. 機能 B：各ホットキーで、タスクバーを除く作業領域に正しく配置される。同時押しで横幅の最大化、高さの最大化、全画面表示ができる。`Shift` を加えた矢印で半分のサイズになる。
+4. DPI の異なるモニタ（100% と 150%）を併用しても、矩形がずれない。
+5. 最大化中のウィンドウでホットキーを押すと、通常の状態に戻ってからグリッドに配置される。
+6. 設定 TOML を保存すると自動で反映される。トレイメニューの各操作（有効の切り替え、再読み込み、自動起動、終了）が機能する。
+7. アンチチートへの配慮として、全画面のゲームの実行中、除外した実行ファイル、昇格したウィンドウには操作を行わず、クラッシュもしない。
 
 ## CI とリリース
 
-GitHub Actions に 2 つのワークフローを置いています。
+GitHub Actions に、CI 用とリリース用の 2 つのワークフローを用意しています。
 
-- `.github/workflows/ci.yml`：`main` への push と PR で実行します。ubuntu で `cargo test` と clippy（既定ターゲットと `x86_64-pc-windows-gnu`）を回し、windows で `cargo build --release` を通してマニフェスト埋め込みを含む実 MSVC ビルドの破損を検出します。
-- `.github/workflows/release.yml`：`main` への push で `Cargo.toml` の `version` を読み、その版の Release がまだ無ければタグ `vX.Y.Z` を作ってリリースします。`v*.*.*` タグの push でも起動し、その場合はタグと版の一致を検証します。どちらも冪等です（同じ版の Release が既にあれば何もしません）。成果物は zip（`windows-divider-vX.Y.Z-x86_64-pc-windows-msvc.zip`）に SHA256 を併置し、リリースノートは自動生成、ハイフン付きタグ（`v1.1.0-rc.1` 等）は prerelease になります。
+### CI
 
-通常のリリースは、`Cargo.toml` の `version` を上げて `main` に push するだけです。明示的にタグを打ちたいときは `task release` を使います（作業ツリーがクリーンで同名タグが未存在のときだけ、`v<version>` タグを打って push します）。
+`.github/workflows/ci.yml` は `main` への push と PR で実行されます。ubuntu では `cargo test` に加えて、既定のターゲットと `x86_64-pc-windows-gnu` に対する clippy を実行します。windows では `cargo build --release` により、マニフェストの埋め込みを含む実際の MSVC ビルドに問題がないことを確認します。
 
-配布物は署名していません。利用者向けの注意（SmartScreen の初回警告と SHA256 照合）は [README](../README.md) を参照してください。依存ライブラリのライセンス表示が必要になったら、`cargo about` 等で `THIRD-PARTY-NOTICES.txt` を生成して zip に同梱します（現状は未同梱）。
+### リリース
 
-## WSL2 / Linux からのクロスチェック
+`.github/workflows/release.yml` は `main` への push で `Cargo.toml` の `version` を読み取り、そのバージョンの Release がまだ存在しない場合に、タグ `vX.Y.Z` を作成してリリースします。通常のリリースは `Cargo.toml` の `version` を更新して `main` に push すれば完了します。
 
-Windows 依存のコード（`#[cfg(windows)]`）も、Windows ターゲットを指定すれば Linux から型チェックと lint ができます。
+`v*.*.*` 形式のタグの push でも起動し、その場合はタグとバージョンの一致を検証します。タグを明示的に作成するには `task release` を使用します。このコマンドは、作業ツリーに未コミットの変更がなく、同名のタグが存在しない場合に限り、`v<version>` タグを作成して push します。
 
-```bash
-# 型チェック（リンク不要・mingw 不要）
-rustup target add x86_64-pc-windows-gnu
-cargo check --target x86_64-pc-windows-gnu
+いずれの経路でも、同じバージョンの Release がすでに存在する場合は何も行いません。
 
-# Windows 依存コードを含めた lint
-cargo clippy --target x86_64-pc-windows-gnu
+### 配布物
 
-# 実リンク（MSVC、cargo-xwin。SDK を自動取得）
-cargo install cargo-xwin
-rustup target add x86_64-pc-windows-msvc
-cargo xwin build --release --target x86_64-pc-windows-msvc
-```
+成果物は zip（`windows-divider-vX.Y.Z-x86_64-pc-windows-msvc.zip`）で、SHA256 のファイルを併せて公開します。リリースノートは自動で生成され、`v1.1.0-rc.1` のようにハイフンを含むタグは prerelease として扱われます。
 
-## マニフェストと DPI awareness
+配布物には署名していません。SmartScreen の初回警告と SHA256 の照合に関する利用者向けの説明は、[README](../README.md) に記載しています。
 
-`build.rs` は、Windows ターゲットのとき Per-Monitor v2 DPI awareness とロングパス対応を宣言したアプリケーションマニフェストを実行ファイルへ埋め込みます。クロス環境に `mt.exe`（マニフェストツール）が無くリンクが失敗する場合は、環境変数 `WINDIVIDER_SKIP_MANIFEST=1` でマニフェスト無しのリンクを確認できます（DPI awareness は実行時にも設定するため動作はします）。実機の MSVC ビルドでは通常どおり埋め込まれます。
-
-## アイコン
-
-`build.rs` は、MSVC ターゲットのとき `assets/icon/icon.ico` も実行ファイルへ埋め込みます。エクスプローラーとトレイの表示に同じアイコンを使います。`x86_64-pc-windows-gnu` でリンクした実行ファイルには埋め込まれず、トレイアイコンも表示されません。
-
-元の絵は `assets/icon/` の SVG です。小さいサイズでも輪郭がぼやけないように、基準のドット数ごとにファイルを分けています。絵を変更したときは、次の対応で各サイズを書き出して `icon.ico` を作り直します。
-
-- `icon-16.svg`：16・32・64・256
-- `icon-20.svg`：20・40
-- `icon-24.svg`：24・48
-
-## 実機での確認手順（Windows 11）
-
-純ロジック以外は実機でしか確認できません。変更後は次の項目を確認してください。
-
-1. 二重起動を試み、2 つ目が即座に終了する。
-2. 機能 A：ドラッグ端でスナップしない。トレイの「終了」後に元へ戻る。異常終了後の次回起動で復旧する。
-3. 機能 B：各ホットキーで作業領域（タスクバーを除く）どおりに配置される。同時押しで横軸フル・縦軸フル・全画面になる。`Shift` を足した矢印では半分のサイズになる。
-4. 混在 DPI（100% / 150%）のマルチモニタで矩形がずれない。
-5. 最大化中のウィンドウにホットキーを押すと、いったん復元してからグリッド化される。
-6. 設定 TOML を保存すると自動で反映される。トレイの各操作（有効切替・再読込・自動起動・終了）が機能する。
-7. アンチチート保守：全画面ゲーム中・除外 exe・昇格ウィンドウには触れず、クラッシュしない。
+依存ライブラリのライセンス表示は現時点では同梱していません。必要になった場合は、`cargo about` などで `THIRD-PARTY-NOTICES.txt` を生成して zip に含めます。
