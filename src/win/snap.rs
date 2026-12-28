@@ -1,14 +1,14 @@
 //! 機能 A: Windows 標準スナップ（Aero Snap / Snap Assist）の無効化と復元。
 //!
-//! レジストリ（HKCU）の現値を退避してから 0 に書き換え、`SystemParametersInfoW(SPI_SETWINARRANGING)`
-//! で実行中システムへも反映・ブロードキャストする。復元は退避値へ戻す（冪等）。
-//! [`SnapBackup`] は serde 可能で、クラッシュ復旧用にファイルへ永続化できる。
+//! レジストリ（HKCU）の値を 0 に書き換え、`SystemParametersInfoW(SPI_SETWINARRANGING)` で実行中システムへも
+//! 反映・ブロードキャストする。復元は退避値（[`SnapBackup`]）へ戻す（冪等）。退避情報の保存は呼び出し側が担う。
 
-use serde::{Deserialize, Serialize};
 use windows::Win32::UI::WindowsAndMessaging::{
     SystemParametersInfoW, SPIF_SENDCHANGE, SPIF_UPDATEINIFILE, SPI_SETWINARRANGING,
 };
 use windows_registry::CURRENT_USER;
+
+use crate::config::snap_backup::SnapBackup;
 
 const DESKTOP: &str = r"Control Panel\Desktop";
 const ADVANCED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
@@ -16,33 +16,36 @@ const ARRANGING: &str = "WindowArrangementActive";
 /// Snap Assist 系の DWORD 値（Win11 ビルドにより一部存在しないことがある＝ best-effort）。
 const ASSIST_VALUES: &[&str] = &["SnapAssist", "EnableSnapAssistFlyout", "SnapFill", "JointResize"];
 
-/// 無効化前の元の値。復元に必要な分だけ持つ。
-#[derive(Default, Clone, Debug, Serialize, Deserialize)]
-pub struct SnapBackup {
-    /// `WindowArrangementActive`（"0"/"1"）の元値。キーが無ければ `None`。
-    pub window_arranging: Option<String>,
-    /// Snap Assist 系 DWORD の (名前, 元値)。元値が無い（キー未存在）なら `None`。
-    pub snap_assist: Vec<(String, Option<u32>)>,
+/// 標準スナップの現在の設定を読み取る。`include_assist` が真なら Snap Assist 系も含める。書き換えは行わない。
+///
+/// [`disable_snap`] の前に呼び、戻り値を退避情報として保存しておく。
+pub fn read_current(include_assist: bool) -> SnapBackup {
+    let mut backup = SnapBackup::default();
+    if let Ok(key) = CURRENT_USER.open(DESKTOP) {
+        backup.window_arranging = key.get_string(ARRANGING).ok();
+    }
+    if include_assist {
+        let key = CURRENT_USER.open(ADVANCED).ok();
+        for name in ASSIST_VALUES {
+            backup.record_assist(name, key.as_ref().and_then(|k| k.get_u32(name).ok()));
+        }
+    }
+    backup
 }
 
-/// 標準スナップを無効化し、元の値を退避して返す。`disable_assist` が真なら Snap Assist 系も 0 にする。
-pub fn disable_snap(disable_assist: bool) -> SnapBackup {
-    let mut backup = SnapBackup::default();
-
+/// 標準スナップを無効化する。`disable_assist` が真なら Snap Assist 系も 0 にする。元の値は残さない
+/// （先に [`read_current`] で退避しておく）。
+pub fn disable_snap(disable_assist: bool) {
     if let Ok(key) = CURRENT_USER.create(DESKTOP) {
-        backup.window_arranging = key.get_string(ARRANGING).ok();
         let _ = key.set_string(ARRANGING, "0");
     }
     broadcast_winarranging(false);
 
     if disable_assist && let Ok(key) = CURRENT_USER.create(ADVANCED) {
         for name in ASSIST_VALUES {
-            let prev = key.get_u32(name).ok();
-            backup.snap_assist.push(((*name).to_string(), prev));
             let _ = key.set_u32(name, 0);
         }
     }
-    backup
 }
 
 /// 退避値からスナップ設定を元に戻す（冪等）。元が無かった値は削除する。
@@ -62,15 +65,11 @@ pub fn restore_snap(backup: &SnapBackup) {
     broadcast_winarranging(restore_enabled);
 
     if let Ok(key) = CURRENT_USER.create(ADVANCED) {
-        for (name, prev) in &backup.snap_assist {
-            match prev {
-                Some(v) => {
-                    let _ = key.set_u32(name, *v);
-                }
-                None => {
-                    let _ = key.remove_value(name);
-                }
-            }
+        for (name, value) in &backup.snap_assist {
+            let _ = key.set_u32(name, *value);
+        }
+        for name in &backup.snap_assist_missing {
+            let _ = key.remove_value(name);
         }
     }
 }

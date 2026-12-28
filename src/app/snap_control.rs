@@ -1,12 +1,13 @@
 //! 標準スナップ無効化の適用・復元と、その退避情報の永続化（機能 A）。
 //!
-//! 無効化時はレジストリ設定を退避してから書き換え、復元時に書き戻す。退避情報はファイルにも保存し、
+//! 無効化時はレジストリ設定を退避してから書き換え、復元時に書き戻す。退避情報は書き換える前にファイルへ保存し、
 //! 異常終了で書き換えたまま残っても次回起動時に元へ戻せるようにする（[`SnapControl::recover_if_crashed`]）。
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::win::snap::{self, SnapBackup};
+use crate::config::snap_backup::{self, SnapBackup};
+use crate::win::snap;
 
 /// スナップ設定の現在の退避状態（無効化中なら `Some`）と、退避ファイルのパスを保持する。
 pub struct SnapControl {
@@ -30,8 +31,9 @@ impl SnapControl {
     /// 何度呼んでも現在状態と一致していれば副作用は無い（冪等）。
     pub fn apply(&mut self, want_disable: bool, disable_assist: bool) {
         if want_disable && self.backup.is_none() {
-            let backup = snap::disable_snap(disable_assist);
+            let backup = snap::read_current(disable_assist);
             self.persist(&backup);
+            snap::disable_snap(disable_assist);
             self.backup = Some(backup);
             tracing::info!("native snap disabled");
         } else if !want_disable && let Some(backup) = self.backup.take() {
@@ -58,15 +60,20 @@ impl SnapControl {
         }
     }
 
+    /// 退避情報をファイルへ保存する。失敗しても無効化は続ける（正常終了ならメモリ上の退避情報で復元できる）ため、
+    /// ログに留める。
     fn persist(&self, backup: &SnapBackup) {
-        if let Ok(text) = toml::to_string(backup) {
-            let _ = fs::write(&self.backup_path, text);
+        if let Err(e) = snap_backup::save(&self.backup_path, backup) {
+            tracing::error!("failed to save snap backup: {e}");
         }
     }
 
+    /// 残っている退避情報を読み込む。無ければ `None`。読み取れないときもログに残して `None`。
     fn load(&self) -> Option<SnapBackup> {
-        let text = fs::read_to_string(&self.backup_path).ok()?;
-        toml::from_str(&text).ok()
+        snap_backup::load(&self.backup_path).unwrap_or_else(|e| {
+            tracing::error!("failed to load snap backup: {e}");
+            None
+        })
     }
 
     fn clear(&self) {
