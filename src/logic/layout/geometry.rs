@@ -41,7 +41,7 @@ impl Rect {
     /// `x0 <= x1`, `y0 <= y1` を前提とし、範囲外や逆転は検査しない（呼び手が妥当な値を渡す）。副作用なし。
     ///
     /// ```
-    /// use windows_divider::layout::geometry::Rect;
+    /// use windows_divider::logic::layout::geometry::Rect;
     /// let work = Rect { left: 0, top: 0, right: 1920, bottom: 1080 };
     /// assert_eq!(work.sub(0.0, 0.5, 0.0, 1.0), Rect { left: 0, top: 0, right: 960, bottom: 1080 });
     /// assert_eq!(work.sub(0.0, 1.0, 0.0, 1.0), work); // 全域は self に一致

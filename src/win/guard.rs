@@ -6,7 +6,7 @@ use windows::Win32::UI::Shell::{
 };
 
 use super::{monitor, window_info, window_ops};
-use crate::config::schema::Exclusions;
+use crate::logic::config::schema::Exclusions;
 
 /// 介入可否の判定結果。`Ok` 以外はそのウィンドウに一切触れない。
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -36,7 +36,7 @@ pub fn should_intervene(hwnd: HWND, exclusions: &Exclusions) -> Interventability
         return Interventability::SkipInvalid;
     }
     if exclusions.skip_non_tileable
-        && !crate::window_style::is_tileable(window_ops::window_style_bits(hwnd))
+        && !crate::logic::window_style::is_tileable(window_ops::window_style_bits(hwnd))
     {
         return Interventability::SkipNonTileable;
     }

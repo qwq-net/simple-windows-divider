@@ -4,8 +4,8 @@
 //! 半分のサイズにするかを選ぶ（[`StepSize`]）。反対方向の同時押し（←→ / ↑↓）による軸フル化は、これらの組み合わせとして
 //! `app` 側が検出する。
 
-use crate::config::schema::Hotkeys;
-use crate::layout::grid::{Family, StepSize};
+use crate::logic::config::schema::Hotkeys;
+use crate::logic::layout::grid::{Family, StepSize};
 
 /// ホットキー押下時に行う操作。
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -41,7 +41,7 @@ pub fn bindings(h: &Hotkeys) -> Vec<Binding> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::hotkey::parse;
+    use crate::logic::hotkey::parse;
 
     #[test]
     fn covers_four_arrows_for_each_step_size() {

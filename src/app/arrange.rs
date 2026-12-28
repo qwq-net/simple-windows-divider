@@ -8,10 +8,10 @@
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
 
-use crate::config::Config;
-use crate::layout::geometry::Rect;
-use crate::layout::grid::{self, Family, GridSpan, StepSize};
-use crate::layout::placement;
+use crate::logic::config::Config;
+use crate::logic::layout::geometry::Rect;
+use crate::logic::layout::grid::{self, Family, GridSpan, StepSize};
+use crate::logic::layout::placement;
 use crate::win::{monitor, window_ops};
 
 // 矢印キーの仮想キーコード（反対方向の同時押し＝最大化を判定するため）。

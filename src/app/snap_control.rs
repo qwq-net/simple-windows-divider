@@ -6,7 +6,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::config::snap_backup::{self, SnapBackup};
+use crate::logic::config::snap_backup::{self, SnapBackup};
 use crate::win::snap;
 
 /// スナップ設定の現在の退避状態（無効化中なら `Some`）と、退避ファイルのパスを保持する。

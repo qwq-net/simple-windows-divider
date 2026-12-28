@@ -44,7 +44,7 @@ fn init_logging() {
     use std::path::{Path, PathBuf};
     use tracing_subscriber::EnvFilter;
 
-    let log_dir = windows_divider::config::default_path()
+    let log_dir = windows_divider::logic::config::default_path()
         .and_then(|p| p.parent().map(Path::to_path_buf))
         .unwrap_or_else(|| PathBuf::from("."));
     let _ = std::fs::create_dir_all(&log_dir);

@@ -48,7 +48,7 @@ pub fn load(path: &Path) -> Result<Option<SnapBackup>, ConfigError> {
 /// `backup` を `path` へ原子的に保存する。副作用: ファイルシステムへの書き込み。
 pub fn save(path: &Path, backup: &SnapBackup) -> Result<(), ConfigError> {
     let text = toml::to_string(backup).map_err(ConfigError::Serialize)?;
-    crate::fsutil::atomic_write(path, text.as_bytes())?;
+    crate::logic::fsutil::atomic_write(path, text.as_bytes())?;
     Ok(())
 }
 

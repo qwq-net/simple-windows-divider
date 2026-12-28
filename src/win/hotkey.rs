@@ -8,7 +8,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     RegisterHotKey, UnregisterHotKey, HOT_KEY_MODIFIERS,
 };
 
-use crate::hotkey::Hotkey;
+use crate::logic::hotkey::Hotkey;
 
 /// ホットキー `hk` を識別子 `id` で `hwnd` に登録する。
 ///

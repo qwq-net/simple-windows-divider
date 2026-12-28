@@ -6,6 +6,8 @@
 //! - `arrange` — 機能 B（矢印ホットキーでのグリッド配置）。
 //! - `hotkeys` — ホットキー登録レジストリ。
 //! - `snap_control` — 機能 A（標準スナップ無効化）と退避ファイルの永続化。
+//! - `tray` — タスクトレイのアイコンとメニュー。
+//! - `watcher` — 設定ファイルの変更監視。
 //!
 //! 能動的なウィンドウ操作の契機は「矢印ホットキー（`on_hotkey` → `arrange`）」の 1 つだけで、
 //! 実際の操作の手前で [`guard`] の判定を必ず通す。
@@ -13,6 +15,8 @@
 mod arrange;
 mod hotkeys;
 mod snap_control;
+mod tray;
+mod watcher;
 
 use std::path::PathBuf;
 
@@ -21,15 +25,15 @@ use windows::Win32::UI::WindowsAndMessaging::{
     DispatchMessageW, GetMessageW, PostQuitMessage, TranslateMessage, MSG, WM_HOTKEY,
 };
 
-use crate::action::HotkeyAction;
-use crate::config::{self, Config};
-use crate::tray::{Tray, TrayCommand, TrayView};
-use crate::watcher::ConfigWatcher;
+use crate::logic::action::HotkeyAction;
+use crate::logic::config::{self, Config};
 use crate::win::guard::{self, Interventability};
 use crate::win::message_window::WM_APP_CONFIG_RELOAD;
 use crate::win::{autostart, dpi, message_window, window_ops};
 use hotkeys::HotkeyRegistry;
 use snap_control::SnapControl;
+use tray::{Tray, TrayCommand, TrayView};
+use watcher::ConfigWatcher;
 
 /// アプリ全体の状態。すべて UI スレッドからのみ触れるためロック不要。
 pub struct App {
@@ -72,7 +76,7 @@ pub fn run() -> windows::core::Result<()> {
     app.hotkeys.reregister(hwnd, &app.config.hotkeys);
     app.apply_snap_setting();
     app.tray = Tray::new(&app.tray_view());
-    app._watcher = crate::watcher::watch_config(&app.config_path, hwnd);
+    app._watcher = watcher::watch_config(&app.config_path, hwnd);
     tracing::info!("windows-divider started (enabled={})", app.enabled);
 
     app.message_loop();

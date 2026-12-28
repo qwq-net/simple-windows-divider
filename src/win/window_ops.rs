@@ -9,7 +9,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 use super::convert::{from_rect, to_rect};
-use crate::layout::geometry::Rect;
+use crate::logic::layout::geometry::Rect;
 
 /// 現在のフォアグラウンドウィンドウ。存在しなければ `None`。
 pub fn foreground_window() -> Option<HWND> {
@@ -23,7 +23,7 @@ pub fn foreground_window() -> Option<HWND> {
 
 /// ウィンドウの `GWL_STYLE` ビット（`WS_*`）。取得失敗時は 0（＝どのスタイルも立っていない扱い）。
 ///
-/// 値の意味づけ（スナップ対象か等）は純ロジックの [`crate::window_style`] に委ねる。
+/// 値の意味づけ（スナップ対象か等）は純ロジックの [`crate::logic::window_style`] に委ねる。
 pub fn window_style_bits(hwnd: HWND) -> u32 {
     unsafe { GetWindowLongPtrW(hwnd, GWL_STYLE) as u32 }
 }

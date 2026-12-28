@@ -8,7 +8,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows_registry::CURRENT_USER;
 
-use crate::config::snap_backup::SnapBackup;
+use crate::logic::config::snap_backup::SnapBackup;
 
 const DESKTOP: &str = r"Control Panel\Desktop";
 const ADVANCED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";

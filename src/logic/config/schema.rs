@@ -2,7 +2,7 @@
 //!
 //! すべて宣言的なデータ型で、`#[serde(default)]` により未指定フィールドは [`Default`] 値で埋まる
 //! （= 設定ファイルが部分的でも壊れない）。ホットキーは文字列のまま保持し、解釈は
-//! [`crate::hotkey::parse`] が別途行う。
+//! [`crate::logic::hotkey::parse`] が別途行う。
 
 use serde::{Deserialize, Serialize};
 
@@ -53,7 +53,7 @@ impl Default for General {
     }
 }
 
-/// 矢印 4 方向のホットキー文字列（[`crate::hotkey::parse`] が解釈する表記）。
+/// 矢印 4 方向のホットキー文字列（[`crate::logic::hotkey::parse`] が解釈する表記）。
 ///
 /// 学習コストを最小化するため、使う主キーは矢印だけ。`half_*` は同じ方向へ半分のサイズで寄せる。
 /// 四隅・最大化は矢印の組み合わせと同時押しで到達できる。
@@ -192,7 +192,7 @@ mod tests {
     /// 配布する設定例が常に有効な TOML / スキーマであることを保証する（書式崩れの検出）。
     #[test]
     fn example_config_file_is_valid() {
-        let text = include_str!("../../config.example.toml");
+        let text = include_str!("../../../config.example.toml");
         let cfg: Config = toml::from_str(text).expect("config.example.toml must parse");
         assert!(cfg.general.enabled);
         assert_eq!(cfg.hotkeys, Hotkeys::default());

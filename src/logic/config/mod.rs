@@ -59,13 +59,13 @@ pub fn load(path: &Path) -> Result<Config, ConfigError> {
     toml::from_str(&text).map_err(ConfigError::Parse)
 }
 
-/// `cfg` を `path` へ原子的に保存する（[`crate::fsutil::atomic_write`] を使う）。
+/// `cfg` を `path` へ原子的に保存する（[`crate::logic::fsutil::atomic_write`] を使う）。
 ///
 /// 親ディレクトリが無ければ作成し、途中で失敗しても既存ファイルを壊さない。
 /// 副作用: ファイルシステムへの書き込み。
 pub fn save(path: &Path, cfg: &Config) -> Result<(), ConfigError> {
     let text = toml::to_string_pretty(cfg).map_err(ConfigError::Serialize)?;
-    crate::fsutil::atomic_write(path, text.as_bytes())?;
+    crate::logic::fsutil::atomic_write(path, text.as_bytes())?;
     Ok(())
 }
 

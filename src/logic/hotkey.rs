@@ -86,7 +86,7 @@ impl std::error::Error for ParseError {}
 ///   主キー無し → [`ParseError::NoKey`]、主キー複数 → [`ParseError::MultipleKeys`]。
 ///
 /// ```
-/// use windows_divider::hotkey::{parse, Modifiers};
+/// use windows_divider::logic::hotkey::{parse, Modifiers};
 /// let hk = parse("ctrl+ALT+Left").unwrap();
 /// assert_eq!(hk.mods, Modifiers { ctrl: true, alt: true, shift: false, win: false });
 /// assert_eq!(hk.vk, 0x25); // VK_LEFT

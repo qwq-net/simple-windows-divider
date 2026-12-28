@@ -2,7 +2,7 @@
 
 use windows::Win32::Foundation::RECT;
 
-use crate::layout::geometry::Rect;
+use crate::logic::layout::geometry::Rect;
 
 /// 中立 [`Rect`] を Win32 `RECT` へ。フィールドは同順・同型（i32）。
 pub fn to_rect(r: Rect) -> RECT {

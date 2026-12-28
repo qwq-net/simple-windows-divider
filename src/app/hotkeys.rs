@@ -7,9 +7,9 @@ use std::collections::HashMap;
 
 use windows::Win32::Foundation::HWND;
 
-use crate::action::{bindings, HotkeyAction};
-use crate::config::schema::Hotkeys;
-use crate::hotkey::parse;
+use crate::logic::action::{bindings, HotkeyAction};
+use crate::logic::config::schema::Hotkeys;
+use crate::logic::hotkey::parse;
 use crate::win::hotkey as winhotkey;
 
 /// 登録済みホットキー id → アクションの対応と、解除用の id 一覧を保持する。

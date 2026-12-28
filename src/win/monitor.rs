@@ -8,7 +8,7 @@ use windows::Win32::Graphics::Gdi::{
 };
 
 use super::convert::from_rect;
-use crate::layout::geometry::Rect;
+use crate::logic::layout::geometry::Rect;
 
 /// 1 つのモニタの情報。
 #[derive(Clone, Debug)]
