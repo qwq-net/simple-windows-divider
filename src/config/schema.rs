@@ -6,7 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 
-/// 設定全体。`%APPDATA%\windows-divider\config.toml` に対応する。
+/// 設定全体。`%APPDATA%\windows-divider\config\config.toml` に対応する。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct Config {

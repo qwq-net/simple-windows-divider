@@ -1,6 +1,6 @@
 # windows-divider 設定ファイルの例。
 #
-# 実際の読み込み先は %APPDATA%\windows-divider\config.toml です（初回起動時に既定値で自動生成されます）。
+# 実際の読み込み先は %APPDATA%\windows-divider\config\config.toml です（初回起動時に既定値で自動生成されます）。
 # このファイルはあくまで書式の参考です。すべての項目は省略可能で、省略時は既定値が使われます。
 
 [general]

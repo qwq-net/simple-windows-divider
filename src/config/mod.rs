@@ -43,7 +43,7 @@ impl From<io::Error> for ConfigError {
     }
 }
 
-/// 既定の設定ファイルパス。Windows では `%APPDATA%\windows-divider\config.toml` 付近を指す。
+/// 既定の設定ファイルパス。Windows では `%APPDATA%\windows-divider\config\config.toml` を指す。
 ///
 /// プラットフォームの標準設定ディレクトリを解決できない環境では `None`。
 pub fn default_path() -> Option<PathBuf> {

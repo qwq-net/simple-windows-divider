@@ -2,10 +2,10 @@
 
 ## 場所と読み込み
 
-- 設定ファイルは `%APPDATA%\windows-divider\config.toml` です。初回起動時に既定値で自動生成します。
+- 設定ファイルは `%APPDATA%\windows-divider\config\config.toml` です。初回起動時に既定値で自動生成します。
 - すべての項目は省略でき、省略した項目には既定値が使われます。
 - 編集して保存すると自動で再読み込みされます（トレイの「設定を再読み込み」でも反映できます）。
-- ログは `%APPDATA%\windows-divider\windows-divider.log` に出力します（日次ローテーション）。
+- ログは `%APPDATA%\windows-divider\config\windows-divider.log` に出力します（日次ローテーション）。
 
 書式の参考として、リポジトリ直下に [config.example.toml](../config.example.toml) を置いています。
 
