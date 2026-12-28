@@ -31,7 +31,14 @@
 
 ### `[hotkeys]`
 
-矢印 4 方向のホットキーを文字列で指定します（既定は `Ctrl+Alt+Left` など）。書式は次のとおりです。
+矢印 4 方向のホットキーを文字列で指定します。
+
+| キー | 既定 | 内容 |
+|---|---|---|
+| `left` / `right` / `up` / `down` | `Ctrl+Alt+Left` など | 占有範囲を 1 セルずつ動かす。 |
+| `half_left` / `half_right` / `half_up` / `half_down` | `Ctrl+Alt+Shift+Left` など | 今の半分のサイズにして矢印の方向へ寄せる。 |
+
+書式は次のとおりです。
 
 - トークンは `+` 区切り。前後の空白は無視し、大文字小文字は区別しません。
 - 修飾キー：`Ctrl`（= `Control`）、`Alt`、`Shift`、`Win`（= `Windows` / `Meta` / `Super` / `Cmd`）。順不同です。

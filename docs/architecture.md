@@ -7,7 +7,7 @@ Win32 に依存しない「純ロジック」と、Win32 API を直接呼ぶ「�
 純ロジック層（`windows` クレートに依存せず、テスト対象）:
 
 - `layout::geometry`：矩形型 `Rect`（割合切り出し `sub`・包含判定 `covers`）と分割プリミティブ。
-- `layout::grid`：グリッド占有範囲 `GridSpan` と矢印操作（`step` / `fill_axis` / `estimate_span`）、方向 `Family` の軸・反対方向。
+- `layout::grid`：1 セルの半分を単位とするグリッド占有範囲 `GridSpan` と矢印操作（`step` / `fill_axis` / `estimate_span`）、方向 `Family` の軸・反対方向。
 - `layout::placement`：そのモニタで使う分割数（設定値かアスペクト比自動か）の決定。
 - `hotkey`：ホットキー文字列のパースと中立型（`Modifiers` / `Hotkey`）。
 - `action`：ホットキー設定をアクション割り当ての並びへ展開する。

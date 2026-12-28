@@ -1,10 +1,10 @@
 //! グリッド占有範囲と、矢印キーによるその操作（Win32 非依存）。
 //!
-//! ウィンドウは `columns × rows` のグリッド上で連続したセル範囲 [`GridSpan`]（列 `l..=r`、行 `t..=b`）を
-//! 占有する。矢印キーは [`step`] で範囲を 1 セルずつ動かす:
+//! ウィンドウは `columns × rows` のグリッド上で連続した範囲 [`GridSpan`] を占有する。範囲の最小単位は
+//! 1 セルを縦横それぞれ 2 等分した「半セル」で、矢印キーは [`step`] で範囲を動かす:
 //! - 左/右キー（[`Family::Left`]/[`Family::Right`]）は列方向のみ、上/下キーは行方向のみを変え、もう一方の軸は保つ。
-//! - 各軸の規則（[`axis_toward_start`] / [`axis_toward_end`]）: 幅が 2 以上なら手前/奥の辺を削って寄せ、
-//!   幅 1 ならその方向へ 1 セル広げる（端で停止）。
+//! - [`StepSize::Cell`] は、幅 2 セル以上なら手前/奥の辺を 1 セル削って寄せ、幅 1 セルならその方向へ 1 セル広げる（端で停止）。
+//! - [`StepSize::Half`] は、幅を半分にして寄せ、半セルまで縮んでいればその方向へ半セル広げる（端で停止）。
 
 use super::geometry::Rect;
 
@@ -23,6 +23,11 @@ impl Family {
         matches!(self, Family::Left | Family::Right)
     }
 
+    /// 軸の始点側（←／↑）へ向かう方向か。偽なら終点側（→／↓）。
+    pub fn is_toward_start(self) -> bool {
+        matches!(self, Family::Left | Family::Top)
+    }
+
     /// 反対方向（←↔→、↑↔↓）。反対方向の同時押し（最大化トリガ）を検出するのに使う。
     pub fn opposite(self) -> Family {
         match self {
@@ -34,7 +39,26 @@ impl Family {
     }
 }
 
-/// グリッド上の占有範囲。列 `l..=r`、行 `t..=b`（いずれも 0 始まり・両端含む、`l<=r`・`t<=b`）。
+/// 矢印 1 押下で占有範囲を動かす大きさ。
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum StepSize {
+    /// 1 セルずつ動かす。結果は操作した軸でセル境界に揃う。
+    Cell,
+    /// 今の幅（高さ）の半分にして寄せる。下限は半セル。
+    Half,
+}
+
+/// 1 セルを何単位として数えるか。占有範囲の最小単位は半セル。
+const UNITS_PER_CELL: u32 = 2;
+
+/// ウィンドウの辺が半セルの境界に揃っているとみなすずれの上限（セル幅に対する比）。
+///
+/// 最小サイズや文字単位のサイズ制約で、指定した矩形ちょうどにならないアプリを吸収する。
+const HALF_ALIGN_TOLERANCE: f64 = 1.0 / 16.0;
+
+/// グリッド上の占有範囲。列 `l..=r`、行 `t..=b`（いずれも半セル単位・0 始まり・両端含む、`l<=r`・`t<=b`）。
+///
+/// セル `n` は半セル `2n` と `2n+1` にあたる。
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct GridSpan {
     pub l: u32,
@@ -46,13 +70,13 @@ pub struct GridSpan {
 impl GridSpan {
     /// グリッド全体を占有する範囲（最大化相当）。`columns`/`rows` は最低 1 として扱う。
     pub fn full(columns: u32, rows: u32) -> GridSpan {
-        GridSpan { l: 0, r: columns.max(1) - 1, t: 0, b: rows.max(1) - 1 }
+        GridSpan { l: 0, r: last_unit(columns), t: 0, b: last_unit(rows) }
     }
 
-    /// この占有範囲を作業領域 `work` 上の実矩形へ変換する。隣接セルの境界は [`Rect::sub`] で一致する。
+    /// この占有範囲を作業領域 `work` 上の実矩形へ変換する。隣接する範囲の境界は [`Rect::sub`] で一致する。
     pub fn rect(&self, columns: u32, rows: u32, work: Rect) -> Rect {
-        let c = columns.max(1) as f64;
-        let rw = rows.max(1) as f64;
+        let c = (columns.max(1) * UNITS_PER_CELL) as f64;
+        let rw = (rows.max(1) * UNITS_PER_CELL) as f64;
         work.sub(
             self.l as f64 / c,
             (self.r as f64 + 1.0) / c,
@@ -62,53 +86,52 @@ impl GridSpan {
     }
 }
 
-/// 軸の `(start, end)` に「手前方向（←／↑）」を適用する。
+/// 分割数 `cells` の軸で最後の半セルの番号。`cells` は最低 1 として扱う。
+fn last_unit(cells: u32) -> u32 {
+    cells.max(1) * UNITS_PER_CELL - 1
+}
+
+/// 軸の範囲 `(start, end)`（セル単位）を 1 セル動かす。`max` は軸の最後のセル番号。
 ///
-/// 幅 2 以上（`start < end`）なら終端を 1 手前へ縮め（寄せて細く）、幅 1（`start == end`）なら始端を
-/// 1 手前へ広げる（0 で停止）。
-pub fn axis_toward_start(start: u32, end: u32) -> (u32, u32) {
-    if start == end {
-        (start.saturating_sub(1), end)
-    } else {
-        (start, end - 1)
+/// 幅 2 以上なら進む向きと反対側の端を 1 セル削って寄せ、幅 1 なら進む向きへ 1 セル広げる（端で停止）。
+fn step_cell((start, end): (u32, u32), toward_start: bool, max: u32) -> (u32, u32) {
+    match (start == end, toward_start) {
+        (true, true) => (start.saturating_sub(1), end),
+        (true, false) => (start, (end + 1).min(max)),
+        (false, true) => (start, end - 1),
+        (false, false) => (start + 1, end),
     }
 }
 
-/// 軸の `(start, end)` に「奥方向（→／↓）」を適用する。`max` は軸の最大インデックス。
+/// 軸の範囲 `(start, end)`（半セル単位）を半分にして進む向きへ寄せる。`max` は軸の最後の半セル番号。
 ///
-/// 幅 2 以上なら始端を 1 奥へ縮め、幅 1 なら終端を 1 奥へ広げる（`max` で停止）。
-pub fn axis_toward_end(start: u32, end: u32, max: u32) -> (u32, u32) {
+/// 幅が奇数なら大きいほうの半分を残す（3 → 2）。幅が半セルならこれ以上縮めず、進む向きへ半セル広げる（端で停止）。
+fn step_half((start, end): (u32, u32), toward_start: bool, max: u32) -> (u32, u32) {
     if start == end {
-        (start, (end + 1).min(max))
-    } else {
-        (start + 1, end)
+        return step_cell((start, end), toward_start, max);
     }
+    let kept = (end - start + 1).div_ceil(2);
+    if toward_start { (start, start + kept - 1) } else { (end + 1 - kept, end) }
 }
 
 /// 占有範囲 `span` に方向 `family` の操作を 1 回適用する。左右は列軸のみ、上下は行軸のみを変える。
-pub fn step(span: GridSpan, family: Family, columns: u32, rows: u32) -> GridSpan {
+///
+/// `size` が [`StepSize::Cell`] で操作軸が半セルの位置にあるときは、範囲が掛かっているセル全体を起点にする。
+/// 端のセルで半分になっている状態から外側へ押すと、そのセル全体へ戻る。
+pub fn step(span: GridSpan, family: Family, size: StepSize, columns: u32, rows: u32) -> GridSpan {
+    let step_axis = |(start, end): (u32, u32), cells: u32| match size {
+        StepSize::Cell => {
+            let cell_range = (start / UNITS_PER_CELL, end / UNITS_PER_CELL);
+            let (s, e) = step_cell(cell_range, family.is_toward_start(), cells.max(1) - 1);
+            (s * UNITS_PER_CELL, (e + 1) * UNITS_PER_CELL - 1)
+        }
+        StepSize::Half => step_half((start, end), family.is_toward_start(), last_unit(cells)),
+    };
     let mut s = span;
-    match family {
-        Family::Left => {
-            let (l, r) = axis_toward_start(s.l, s.r);
-            s.l = l;
-            s.r = r;
-        }
-        Family::Right => {
-            let (l, r) = axis_toward_end(s.l, s.r, columns.max(1) - 1);
-            s.l = l;
-            s.r = r;
-        }
-        Family::Top => {
-            let (t, b) = axis_toward_start(s.t, s.b);
-            s.t = t;
-            s.b = b;
-        }
-        Family::Bottom => {
-            let (t, b) = axis_toward_end(s.t, s.b, rows.max(1) - 1);
-            s.t = t;
-            s.b = b;
-        }
+    if family.is_horizontal() {
+        (s.l, s.r) = step_axis((s.l, s.r), columns);
+    } else {
+        (s.t, s.b) = step_axis((s.t, s.b), rows);
     }
     s
 }
@@ -118,50 +141,69 @@ pub fn step(span: GridSpan, family: Family, columns: u32, rows: u32) -> GridSpan
 /// 反対方向の同時押し（←→ で横軸フル、↑↓ で縦軸フル）に対応する。横軸フルと縦軸フルの両方を行えば全画面になる。
 pub fn fill_axis(span: GridSpan, horizontal: bool, columns: u32, rows: u32) -> GridSpan {
     if horizontal {
-        GridSpan { l: 0, r: columns.max(1) - 1, t: span.t, b: span.b }
+        GridSpan { l: 0, r: last_unit(columns), ..span }
     } else {
-        GridSpan { l: span.l, r: span.r, t: 0, b: rows.max(1) - 1 }
+        GridSpan { t: 0, b: last_unit(rows), ..span }
     }
 }
 
 /// `current`（ウィンドウの現在矩形）を `work` 上のグリッドに丸めて占有範囲を推定する。
 ///
-/// 保持している占有範囲が無い／ユーザーが手動で動かした後の初回操作で、現在位置から最も近い格子を起点に
-/// するために使う。各辺をセル境界に丸め、`l<=r`・`t<=b` を保証する。ほぼ全画面なら全体を占有とみなす。
+/// 矢印操作の起点を決めるために使う。軸ごとに独立に判定し、両端が半セルの境界にほぼ揃っていれば
+/// （半分のサイズで配置した状態）その位置を保つ。それ以外は各辺を最も近いセル境界に丸め、`l<=r`・`t<=b` を保証する。
+/// ほぼ全画面なら全体を占有とみなす。
 pub fn estimate_span(work: Rect, current: Rect, columns: u32, rows: u32) -> GridSpan {
-    let c = columns.max(1);
-    let r = rows.max(1);
-    let cell_w = (work.width().max(1) as f64) / c as f64;
-    let cell_h = (work.height().max(1) as f64) / r as f64;
-
-    let to_index = |pos: i32, origin: i32, cell: f64| -> i64 { (((pos - origin) as f64) / cell).round() as i64 };
-
-    let l = to_index(current.left, work.left, cell_w).clamp(0, c as i64 - 1) as u32;
-    let r_end = (to_index(current.right, work.left, cell_w) - 1).clamp(0, c as i64 - 1) as u32;
-    let t = to_index(current.top, work.top, cell_h).clamp(0, r as i64 - 1) as u32;
-    let b_end = (to_index(current.bottom, work.top, cell_h) - 1).clamp(0, r as i64 - 1) as u32;
-
-    GridSpan {
-        l: l.min(r_end),
-        r: l.max(r_end),
-        t: t.min(b_end),
-        b: t.max(b_end),
-    }
+    let (l, r) = estimate_axis(current.left - work.left, current.right - work.left, work.width(), columns);
+    let (t, b) = estimate_axis(current.top - work.top, current.bottom - work.top, work.height(), rows);
+    GridSpan { l, r, t, b }
 }
 
-/// 端モニタへ送るときの「着地」占有範囲。`family` の反対側の端へ幅/高さ 1 セルで置き、もう一方の軸は維持する。
-///
-/// 右へ越える → 隣の左端（`l=r=0`）、左へ → 右端、下へ → 上端（`t=b=0`）、上へ → 下端。行/列のうち
-/// 操作軸でない側（右左なら行、上下なら列）は `span` の値をそのまま使う。
-pub fn cross_edge_span(span: GridSpan, family: Family, columns: u32, rows: u32) -> GridSpan {
-    let max_c = columns.max(1) - 1;
-    let max_r = rows.max(1) - 1;
-    match family {
-        Family::Right => GridSpan { l: 0, r: 0, t: span.t, b: span.b },
-        Family::Left => GridSpan { l: max_c, r: max_c, t: span.t, b: span.b },
-        Family::Bottom => GridSpan { l: span.l, r: span.r, t: 0, b: 0 },
-        Family::Top => GridSpan { l: span.l, r: span.r, t: max_r, b: max_r },
+/// 長さ `length` を `cells` 等分した軸上で、区間 `start..end`（軸の原点からのピクセル）の占有範囲を半セル単位で推定する。
+fn estimate_axis(start: i32, end: i32, length: i32, cells: u32) -> (u32, u32) {
+    let cells = cells.max(1);
+    let cell = length.max(1) as f64 / cells as f64;
+    let (start, end) = (start as f64 / cell, end as f64 / cell);
+
+    // 半セル境界に揃っていれば、その境界の番号（軸の原点が 0）を返す。
+    let half_boundary = |pos: f64| {
+        let boundary = (pos * UNITS_PER_CELL as f64).round();
+        let gap = (pos - boundary / UNITS_PER_CELL as f64).abs();
+        (gap <= HALF_ALIGN_TOLERANCE && (0.0..=(cells * UNITS_PER_CELL) as f64).contains(&boundary))
+            .then_some(boundary as u32)
+    };
+    if let (Some(s), Some(e)) = (half_boundary(start), half_boundary(end)) {
+        if s < e {
+            return (s, e - 1);
+        }
     }
+
+    let max = cells as i64 - 1;
+    let s = (start.round() as i64).clamp(0, max) as u32;
+    let e = (end.round() as i64 - 1).clamp(0, max) as u32;
+    (s.min(e) * UNITS_PER_CELL, (s.max(e) + 1) * UNITS_PER_CELL - 1)
+}
+
+/// 端モニタへ送るときの「着地」占有範囲。`family` の反対側の端へ `size` に応じた幅/高さ（1 セルか半セル）で置き、
+/// もう一方の軸は維持する。
+///
+/// 右へ越える → 隣の左端、左へ → 右端、下へ → 上端、上へ → 下端。行/列のうち操作軸でない側
+/// （右左なら行、上下なら列）は `span` の値をそのまま使う。
+pub fn cross_edge_span(span: GridSpan, family: Family, size: StepSize, columns: u32, rows: u32) -> GridSpan {
+    let width = match size {
+        StepSize::Cell => UNITS_PER_CELL,
+        StepSize::Half => 1,
+    };
+    let landing = |cells: u32| {
+        let last = last_unit(cells);
+        if family.is_toward_start() { (last + 1 - width, last) } else { (0, width - 1) }
+    };
+    let mut s = span;
+    if family.is_horizontal() {
+        (s.l, s.r) = landing(columns);
+    } else {
+        (s.t, s.b) = landing(rows);
+    }
+    s
 }
 
 /// `current`（モニタ矩形）から見て `family` 方向に隣接するモニタの添字を返す。無ければ `None`。
@@ -239,6 +281,14 @@ mod tests {
     }
 
     #[test]
+    fn family_is_toward_start_classifies() {
+        assert!(Family::Left.is_toward_start());
+        assert!(Family::Top.is_toward_start());
+        assert!(!Family::Right.is_toward_start());
+        assert!(!Family::Bottom.is_toward_start());
+    }
+
+    #[test]
     fn family_opposite_pairs_arrows() {
         assert_eq!(Family::Left.opposite(), Family::Right);
         assert_eq!(Family::Right.opposite(), Family::Left);
@@ -253,13 +303,13 @@ mod tests {
     #[test]
     fn cross_edge_span_lands_on_opposite_edge() {
         // 右へ越える: 行は維持、列は左端 1 セル
-        assert_eq!(cross_edge_span(span(2, 2, 0, 1), Family::Right, COLS, ROWS), span(0, 0, 0, 1));
+        assert_eq!(cross_edge_span(span(2, 2, 0, 1), Family::Right, StepSize::Cell, COLS, ROWS), span(0, 0, 0, 1));
         // 左へ越える: 右端 1 セル
-        assert_eq!(cross_edge_span(span(0, 0, 1, 1), Family::Left, COLS, ROWS), span(2, 2, 1, 1));
+        assert_eq!(cross_edge_span(span(0, 0, 1, 1), Family::Left, StepSize::Cell, COLS, ROWS), span(2, 2, 1, 1));
         // 下へ越える: 上端 1 セル・列維持
-        assert_eq!(cross_edge_span(span(1, 1, 1, 1), Family::Bottom, COLS, ROWS), span(1, 1, 0, 0));
+        assert_eq!(cross_edge_span(span(1, 1, 1, 1), Family::Bottom, StepSize::Cell, COLS, ROWS), span(1, 1, 0, 0));
         // 上へ越える: 下端 1 セル・列維持
-        assert_eq!(cross_edge_span(span(0, 1, 0, 0), Family::Top, COLS, ROWS), span(0, 1, 1, 1));
+        assert_eq!(cross_edge_span(span(0, 1, 0, 0), Family::Top, StepSize::Cell, COLS, ROWS), span(0, 1, 1, 1));
     }
 
     #[test]
@@ -294,7 +344,13 @@ mod tests {
         assert_eq!(adjacent_monitor(&mons, a, Family::Right), Some(1)); // 最も近い b
     }
 
+    /// セル単位の範囲（両端含む）から占有範囲を作る。
     fn span(l: u32, r: u32, t: u32, b: u32) -> GridSpan {
+        half(l * 2, r * 2 + 1, t * 2, b * 2 + 1)
+    }
+
+    /// 半セル単位の範囲（両端含む）から占有範囲を作る。
+    fn half(l: u32, r: u32, t: u32, b: u32) -> GridSpan {
         GridSpan { l, r, t, b }
     }
 
@@ -307,16 +363,16 @@ mod tests {
     #[test]
     fn user_left_right_sequence() {
         let s0 = GridSpan::full(COLS, ROWS); // (0,2,0,1) 全幅
-        let s1 = step(s0, Family::Left, COLS, ROWS);
+        let s1 = step(s0, Family::Left, StepSize::Cell, COLS, ROWS);
         assert_eq!(s1, span(0, 1, 0, 1)); // ■■□
 
-        let s2 = step(s1, Family::Left, COLS, ROWS);
+        let s2 = step(s1, Family::Left, StepSize::Cell, COLS, ROWS);
         assert_eq!(s2, span(0, 0, 0, 1)); // ■□□
 
-        let s3 = step(s2, Family::Right, COLS, ROWS);
+        let s3 = step(s2, Family::Right, StepSize::Cell, COLS, ROWS);
         assert_eq!(s3, span(0, 1, 0, 1)); // ■■□
 
-        let s4 = step(s3, Family::Right, COLS, ROWS);
+        let s4 = step(s3, Family::Right, StepSize::Cell, COLS, ROWS);
         assert_eq!(s4, span(1, 1, 0, 1)); // □■□
     }
 
@@ -324,30 +380,30 @@ mod tests {
     fn right_edge_behaviour_mirror() {
         // 右からの対称: 全幅 →→→ □■■ →→→ □□■
         let s0 = GridSpan::full(COLS, ROWS);
-        assert_eq!(step(s0, Family::Right, COLS, ROWS), span(1, 2, 0, 1)); // □■■
+        assert_eq!(step(s0, Family::Right, StepSize::Cell, COLS, ROWS), span(1, 2, 0, 1)); // □■■
         let s1 = span(1, 2, 0, 1);
-        assert_eq!(step(s1, Family::Right, COLS, ROWS), span(2, 2, 0, 1)); // □□■
+        assert_eq!(step(s1, Family::Right, StepSize::Cell, COLS, ROWS), span(2, 2, 0, 1)); // □□■
     }
 
     /// ユーザー提示の上下: 横の占有を保ったまま、両行 → 上行 になる。
     #[test]
     fn user_up_preserves_columns() {
         // ■■□/■■□ から ↑ → ■■□/□□□
-        assert_eq!(step(span(0, 1, 0, 1), Family::Top, COLS, ROWS), span(0, 1, 0, 0));
+        assert_eq!(step(span(0, 1, 0, 1), Family::Top, StepSize::Cell, COLS, ROWS), span(0, 1, 0, 0));
         // ■□□/■□□ から ↑ → ■□□/□□□
-        assert_eq!(step(span(0, 0, 0, 1), Family::Top, COLS, ROWS), span(0, 0, 0, 0));
+        assert_eq!(step(span(0, 0, 0, 1), Family::Top, StepSize::Cell, COLS, ROWS), span(0, 0, 0, 0));
         // □■□/□■□ から ↑ → □■□/□□□
-        assert_eq!(step(span(1, 1, 0, 1), Family::Top, COLS, ROWS), span(1, 1, 0, 0));
+        assert_eq!(step(span(1, 1, 0, 1), Family::Top, StepSize::Cell, COLS, ROWS), span(1, 1, 0, 0));
     }
 
     #[test]
     fn width_one_widens_then_stops_at_edge() {
         // 幅1で ← は左へ広がる、左端では停止
-        assert_eq!(step(span(1, 1, 0, 1), Family::Left, COLS, ROWS), span(0, 1, 0, 1));
-        assert_eq!(step(span(0, 0, 0, 1), Family::Left, COLS, ROWS), span(0, 0, 0, 1)); // 左端停止
+        assert_eq!(step(span(1, 1, 0, 1), Family::Left, StepSize::Cell, COLS, ROWS), span(0, 1, 0, 1));
+        assert_eq!(step(span(0, 0, 0, 1), Family::Left, StepSize::Cell, COLS, ROWS), span(0, 0, 0, 1)); // 左端停止
         // 幅1で → は右へ広がる、右端では停止
-        assert_eq!(step(span(1, 1, 0, 1), Family::Right, COLS, ROWS), span(1, 2, 0, 1));
-        assert_eq!(step(span(2, 2, 0, 1), Family::Right, COLS, ROWS), span(2, 2, 0, 1)); // 右端停止
+        assert_eq!(step(span(1, 1, 0, 1), Family::Right, StepSize::Cell, COLS, ROWS), span(1, 2, 0, 1));
+        assert_eq!(step(span(2, 2, 0, 1), Family::Right, StepSize::Cell, COLS, ROWS), span(2, 2, 0, 1)); // 右端停止
     }
 
     #[test]
@@ -374,7 +430,6 @@ mod tests {
         assert_eq!(estimate_span(work, cur, COLS, ROWS), span(0, 0, 0, 1));
     }
 
-
     #[test]
     fn fill_axis_maximizes_one_axis() {
         // 下段左セル □□□/■□□ (0,0,1,1) を横軸フル → 下段全幅 □□□/■■■ (0,2,1,1)
@@ -384,5 +439,99 @@ mod tests {
         // 横軸フル → 縦軸フルで全画面
         let h = fill_axis(span(0, 0, 1, 1), true, COLS, ROWS);
         assert_eq!(fill_axis(h, false, COLS, ROWS), GridSpan::full(COLS, ROWS));
+    }
+
+    #[test]
+    fn half_step_splits_one_cell_in_each_direction() {
+        let cell = span(1, 1, 0, 0); // 半セル単位では列 2..=3・行 0..=1
+        assert_eq!(step(cell, Family::Left, StepSize::Half, COLS, ROWS), half(2, 2, 0, 1));
+        assert_eq!(step(cell, Family::Right, StepSize::Half, COLS, ROWS), half(3, 3, 0, 1));
+        assert_eq!(step(cell, Family::Top, StepSize::Half, COLS, ROWS), half(2, 3, 0, 0));
+        assert_eq!(step(cell, Family::Bottom, StepSize::Half, COLS, ROWS), half(2, 3, 1, 1));
+    }
+
+    #[test]
+    fn half_step_halves_current_width_down_to_half_cell() {
+        // 3 列の全幅（6 半セル）→ 3 → 2 → 1。奇数幅は大きいほうの半分を残す。
+        let s1 = step(GridSpan::full(COLS, ROWS), Family::Left, StepSize::Half, COLS, ROWS);
+        assert_eq!(s1, half(0, 2, 0, 3)); // 画面の左半分
+        let s2 = step(s1, Family::Left, StepSize::Half, COLS, ROWS);
+        assert_eq!(s2, half(0, 1, 0, 3));
+        let s3 = step(s2, Family::Left, StepSize::Half, COLS, ROWS);
+        assert_eq!(s3, half(0, 0, 0, 3));
+        // 右寄せは右端を保つ
+        assert_eq!(step(s1, Family::Right, StepSize::Half, COLS, ROWS), half(1, 2, 0, 3));
+    }
+
+    #[test]
+    fn half_step_moves_half_cell_window_by_widening_then_halving() {
+        let widened = step(half(2, 2, 0, 3), Family::Right, StepSize::Half, COLS, ROWS);
+        assert_eq!(widened, half(2, 3, 0, 3));
+        assert_eq!(step(widened, Family::Right, StepSize::Half, COLS, ROWS), half(3, 3, 0, 3));
+        // 端では停止（呼び出し側はこれを見て隣モニタへ送る）
+        assert_eq!(step(half(5, 5, 0, 3), Family::Right, StepSize::Half, COLS, ROWS), half(5, 5, 0, 3));
+        assert_eq!(step(half(0, 0, 0, 3), Family::Left, StepSize::Half, COLS, ROWS), half(0, 0, 0, 3));
+    }
+
+    #[test]
+    fn half_steps_on_both_axes_reach_quarter_cell() {
+        let s = step(span(0, 0, 0, 0), Family::Left, StepSize::Half, COLS, ROWS);
+        assert_eq!(step(s, Family::Bottom, StepSize::Half, COLS, ROWS), half(0, 0, 1, 1));
+    }
+
+    #[test]
+    fn cell_step_from_half_uses_touched_cells_and_keeps_other_axis() {
+        // 中央セルの右半分から ← / → は、中央セル全体を起点に広げる
+        assert_eq!(step(half(3, 3, 0, 3), Family::Left, StepSize::Cell, COLS, ROWS), span(0, 1, 0, 1));
+        assert_eq!(step(half(3, 3, 0, 3), Family::Right, StepSize::Cell, COLS, ROWS), span(1, 2, 0, 1));
+        // 端のセルの半分から外側へ押すと、そのセル全体へ戻る
+        assert_eq!(step(half(0, 0, 0, 3), Family::Left, StepSize::Cell, COLS, ROWS), span(0, 0, 0, 1));
+        // 列が半セルのまま ↑ を押しても、列の占有は変わらない
+        assert_eq!(step(half(3, 3, 0, 3), Family::Top, StepSize::Cell, COLS, ROWS), half(3, 3, 0, 1));
+    }
+
+    #[test]
+    fn cross_edge_span_half_lands_on_half_cell() {
+        let s = half(5, 5, 0, 1);
+        assert_eq!(cross_edge_span(s, Family::Right, StepSize::Half, COLS, ROWS), half(0, 0, 0, 1));
+        assert_eq!(cross_edge_span(s, Family::Left, StepSize::Half, COLS, ROWS), half(5, 5, 0, 1));
+        assert_eq!(cross_edge_span(s, Family::Bottom, StepSize::Half, COLS, ROWS), half(5, 5, 0, 0));
+        assert_eq!(cross_edge_span(s, Family::Top, StepSize::Half, COLS, ROWS), half(5, 5, 3, 3));
+    }
+
+    /// 配置した矩形から推定すると、必ず同じ占有範囲へ戻る（端数の出る作業領域でも）。
+    #[test]
+    fn estimate_roundtrips_every_placement() {
+        let work = Rect { left: 1920, top: 31, right: 1920 + 3439, bottom: 31 + 1391 };
+        for (cols, rows) in [(1, 2), (2, 2), (3, 2), (4, 2), (6, 6)] {
+            let ranges = |cells: u32| (0..cells * 2).flat_map(move |s| (s..cells * 2).map(move |e| (s, e)));
+            for (l, r) in ranges(cols) {
+                for (t, b) in ranges(rows) {
+                    let s = half(l, r, t, b);
+                    assert_eq!(estimate_span(work, s.rect(cols, rows, work), cols, rows), s);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn estimate_tolerates_minimum_size_overflow() {
+        // 半セル幅 480 に対し、アプリの最小幅が 500 で右へはみ出した状態
+        let work = Rect { left: 0, top: 0, right: 1920, bottom: 1040 };
+        let left_half = Rect { left: 960, top: 0, right: 1460, bottom: 1040 };
+        assert_eq!(estimate_span(work, left_half, 2, 2), half(2, 2, 0, 3));
+        let right_half = Rect { left: 1440, top: 0, right: 1940, bottom: 1040 };
+        assert_eq!(estimate_span(work, right_half, 2, 2), half(3, 3, 0, 3));
+    }
+
+    #[test]
+    fn estimate_rounds_unaligned_window_to_cells() {
+        let work = Rect { left: 0, top: 0, right: 1200, bottom: 800 };
+        // 半セル境界（200px 刻み）から外れた手動配置は、セル単位に丸める
+        let cur = Rect { left: 90, top: 70, right: 710, bottom: 690 };
+        assert_eq!(estimate_span(work, cur, COLS, ROWS), span(0, 1, 0, 1));
+        // 作業領域の外へはみ出していても範囲内に収める
+        let outside = Rect { left: -300, top: -50, right: 280, bottom: 900 };
+        assert_eq!(estimate_span(work, outside, COLS, ROWS), span(0, 0, 0, 1));
     }
 }

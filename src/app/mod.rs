@@ -193,7 +193,7 @@ impl App {
     /// `WM_HOTKEY` を処理する。前景ウィンドウに介入してよいか（[`may_intervene`](Self::may_intervene)）を
     /// ここで判定し、通過したものだけ機能 B の処理（[`arrange::on_arrow`]）へ渡す。
     fn on_hotkey(&mut self, id: i32) {
-        let Some(HotkeyAction::Move(family)) = self.hotkeys.action_of(id) else {
+        let Some(HotkeyAction::Move(family, size)) = self.hotkeys.action_of(id) else {
             return;
         };
         if !self.enabled {
@@ -205,7 +205,7 @@ impl App {
         if !self.may_intervene(hwnd) {
             return;
         }
-        arrange::on_arrow(&self.config, hwnd, family);
+        arrange::on_arrow(&self.config, hwnd, family, size);
     }
 
     fn may_intervene(&self, hwnd: HWND) -> bool {

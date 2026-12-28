@@ -1,6 +1,7 @@
 //! 機能 B: 矢印ホットキーによるグリッド配置。
 //!
-//! [`on_arrow`] が入口で、占有範囲を 1 セル動かす（端では隣モニタへ送る）か、反対方向同時押しで軸をフル化する。
+//! [`on_arrow`] が入口で、占有範囲を 1 セル動かすか半分のサイズにして寄せる（端では隣モニタへ送る）。反対方向同時押しなら
+//! 軸をフル化する。
 //! 起点はウィンドウの現在矩形から推定する。介入してよいかの判定（[`crate::win::guard`]）は呼び出し側
 //! [`super::App`] が済ませてからここへ入る前提。
 
@@ -9,7 +10,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
 
 use crate::config::Config;
 use crate::layout::geometry::Rect;
-use crate::layout::grid::{self, Family, GridSpan};
+use crate::layout::grid::{self, Family, GridSpan, StepSize};
 use crate::layout::placement;
 use crate::win::{monitor, window_ops};
 
@@ -22,25 +23,26 @@ const VK_DOWN: i32 = 0x28;
 /// 矢印 1 押下を処理する。押下の瞬間に反対方向キーも押されていれば同時押し＝最大化、そうでなければ単独移動。
 ///
 /// `hwnd` は介入可否判定（[`crate::win::guard::should_intervene`]）を通過済みの対象ウィンドウ。待ち時間を
-/// 入れず即座に判定するため、単独押しに遅延は乗らない（反対方向は [`GetAsyncKeyState`] で判定）。
-pub fn on_arrow(cfg: &Config, hwnd: HWND, family: Family) {
+/// 入れず即座に判定するため、単独押しに遅延は乗らない（反対方向は [`GetAsyncKeyState`] で判定）。同時押しの結果は
+/// `size` によらず同じ。
+pub fn on_arrow(cfg: &Config, hwnd: HWND, family: Family, size: StepSize) {
     if opposite_arrow_down(family) {
         apply_axis_full(cfg, hwnd, family.is_horizontal());
     } else {
-        apply_arrow(cfg, hwnd, family);
+        apply_arrow(cfg, hwnd, family, size);
     }
 }
 
-/// 矢印キー: ウィンドウのグリッド占有範囲を 1 セル動かして再配置する。
+/// 矢印キー: ウィンドウのグリッド占有範囲を `size` に従って動かし、再配置する。
 ///
-/// 端でこれ以上動けない（占有が変わらない＝端セルかつその軸が最小幅）とき、操作方向に隣モニタが
-/// あればそのモニタへ送る（反対側の端セルに着地）。隣が無ければ従来どおり（実質無変化）。
-fn apply_arrow(cfg: &Config, hwnd: HWND, family: Family) {
+/// 端でこれ以上動けない（占有が変わらない＝端にあり、その軸が `size` の最小幅）とき、操作方向に隣モニタが
+/// あればそのモニタへ送る（反対側の端に着地）。隣が無ければ従来どおり（実質無変化）。
+fn apply_arrow(cfg: &Config, hwnd: HWND, family: Family, size: StepSize) {
     let Some((base, work, cols, rows)) = prepare_base(cfg, hwnd) else {
         return;
     };
-    let next = grid::step(base, family, cols, rows);
-    if next == base && move_to_adjacent_monitor(hwnd, base, family, cols, rows) {
+    let next = grid::step(base, family, size, cols, rows);
+    if next == base && move_to_adjacent_monitor(hwnd, base, family, size, cols, rows) {
         return;
     }
     set_span(hwnd, next, cols, rows, work);
@@ -48,8 +50,10 @@ fn apply_arrow(cfg: &Config, hwnd: HWND, family: Family) {
 
 /// `family` 方向の隣モニタへウィンドウを送る。隣が無ければ何もせず `false`。
 ///
-/// 着地は反対側の端セル（[`grid::cross_edge_span`]）。移動先モニタの作業領域へ適用する。
-fn move_to_adjacent_monitor(hwnd: HWND, base: GridSpan, family: Family, cols: u32, rows: u32) -> bool {
+/// 着地は反対側の端で、幅は `size` の最小幅（[`grid::cross_edge_span`]）。移動先モニタの作業領域へ適用する。
+fn move_to_adjacent_monitor(
+    hwnd: HWND, base: GridSpan, family: Family, size: StepSize, cols: u32, rows: u32,
+) -> bool {
     let Some(cur) = monitor::monitor_for_window(hwnd) else {
         return false;
     };
@@ -58,7 +62,7 @@ fn move_to_adjacent_monitor(hwnd: HWND, base: GridSpan, family: Family, cols: u3
     let Some(adj) = grid::adjacent_monitor(&fulls, cur.full, family) else {
         return false;
     };
-    let landing = grid::cross_edge_span(base, family, cols, rows);
+    let landing = grid::cross_edge_span(base, family, size, cols, rows);
     set_span(hwnd, landing, cols, rows, monitors[adj].work_area);
     true
 }

@@ -1,7 +1,7 @@
 //! グローバルホットキーの登録・解除（`RegisterHotKey`）。
 //!
 //! 低レベル入力フックを使わず `RegisterHotKey` のみで実現する（アンチチート表面を最小化）。
-//! 矢印の連続押下で占有範囲を 1 セルずつ動かすため `MOD_NOREPEAT` は付けない（押下ごとに `WM_HOTKEY` を受ける）。
+//! 矢印の連続押下で占有範囲を続けて動かすため `MOD_NOREPEAT` は付けない（押下ごとに `WM_HOTKEY` を受ける）。
 
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Input::KeyboardAndMouse::{

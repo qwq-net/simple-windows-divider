@@ -55,7 +55,8 @@ impl Default for General {
 
 /// 矢印 4 方向のホットキー文字列（[`crate::hotkey::parse`] が解釈する表記）。
 ///
-/// 学習コストを最小化するため、割り当てはこの 4 つだけ。四隅・最大化は矢印の組み合わせと同時押しで到達できる。
+/// 学習コストを最小化するため、使う主キーは矢印だけ。`half_*` は同じ方向へ半分のサイズで寄せる。
+/// 四隅・最大化は矢印の組み合わせと同時押しで到達できる。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Hotkeys {
@@ -63,6 +64,10 @@ pub struct Hotkeys {
     pub right: String,
     pub up: String,
     pub down: String,
+    pub half_left: String,
+    pub half_right: String,
+    pub half_up: String,
+    pub half_down: String,
 }
 
 impl Default for Hotkeys {
@@ -72,6 +77,10 @@ impl Default for Hotkeys {
             right: "Ctrl+Alt+Right".into(),
             up: "Ctrl+Alt+Up".into(),
             down: "Ctrl+Alt+Down".into(),
+            half_left: "Ctrl+Alt+Shift+Left".into(),
+            half_right: "Ctrl+Alt+Shift+Right".into(),
+            half_up: "Ctrl+Alt+Shift+Up".into(),
+            half_down: "Ctrl+Alt+Shift+Down".into(),
         }
     }
 }
@@ -137,6 +146,15 @@ mod tests {
         assert!(cfg.general.disable_snap_assist);
     }
 
+    /// `half_*` が無い旧版の設定ファイルでも、既存の割り当てを保ったまま既定値で使える。
+    #[test]
+    fn hotkeys_without_half_keys_get_defaults() {
+        let cfg: Config = toml::from_str("[hotkeys]\nleft = \"Win+Alt+Left\"\n").unwrap();
+        assert_eq!(cfg.hotkeys.left, "Win+Alt+Left");
+        assert_eq!(cfg.hotkeys.half_left, "Ctrl+Alt+Shift+Left");
+        assert_eq!(cfg.hotkeys.half_down, "Ctrl+Alt+Shift+Down");
+    }
+
     #[test]
     fn exclusions_default_includes_known_games_and_skips() {
         let ex = Exclusions::default();
@@ -177,6 +195,6 @@ mod tests {
         let text = include_str!("../../config.example.toml");
         let cfg: Config = toml::from_str(text).expect("config.example.toml must parse");
         assert!(cfg.general.enabled);
-        assert_eq!(cfg.hotkeys.left, "Ctrl+Alt+Left");
+        assert_eq!(cfg.hotkeys, Hotkeys::default());
     }
 }
