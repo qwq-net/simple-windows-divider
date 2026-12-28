@@ -19,7 +19,7 @@
 | API | 安全側と判断する根拠 |
 |---|---|
 | `RegisterHotKey` | フック不要のホットキー登録。入力を合成も傍受もしません。トリガーボット検知が見るのは入力のタイミングで、ホットキー登録そのものは対象外です。 |
-| `SetWindowPos` / `ShowWindow` / `EnumWindows` | 外からウィンドウを動かす・列挙するだけで、相手のプロセスには触れません。`SWP_NOACTIVATE` を付けてアクティブ化もしません。 |
+| `SetWindowPos` / `ShowWindow` | 外からウィンドウを動かすだけで、相手のプロセスには触れません。`SWP_NOACTIVATE` を付けてアクティブ化もしません。 |
 | `GetWindowThreadProcessId` | HWND から所有プロセスの PID を得ます。ハンドルは開きません。 |
 | `OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION)` + `QueryFullProcessImageNameW` | 実行ファイルのパスを読むだけです。メモリ読み書き権を含まない最小権限です（次節）。 |
 | `SHQueryUserNotificationState` | フルスクリーン・排他状態を調べる非特権のシェル API。昇格もフックも要りません。 |
