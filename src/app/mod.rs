@@ -76,6 +76,9 @@ pub fn run() -> windows::core::Result<()> {
     app.hotkeys.reregister(hwnd, &app.config.hotkeys);
     app.apply_snap_setting();
     app.tray = Tray::new(&app.tray_view());
+    if app.tray.is_none() {
+        tracing::warn!("tray icon is unavailable");
+    }
     app._watcher = watcher::watch_config(&app.config_path, hwnd);
     tracing::info!("windows-divider started (enabled={})", app.enabled);
 

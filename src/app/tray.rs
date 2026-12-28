@@ -36,6 +36,9 @@ pub enum TrayCommand {
     Quit,
 }
 
+/// 実行ファイルに埋め込んだアイコンのリソース番号（`build.rs` と揃える）。
+const ICON_RESOURCE_ID: u16 = 1;
+
 /// トレイアイコン本体とメニュー項目を保持する。Drop でアイコンが消える。
 pub struct Tray {
     _tray: TrayIcon,
@@ -96,7 +99,7 @@ impl Tray {
         let tray = TrayIconBuilder::new()
             .with_menu(Box::new(menu))
             .with_tooltip("windows-divider")
-            .with_icon(default_icon())
+            .with_icon(Icon::from_resource(ICON_RESOURCE_ID, None).ok()?)
             .build()
             .ok()?;
 
@@ -145,24 +148,4 @@ fn check_only(items: &[(u32, CheckMenuItem)], value: u32) {
     for (v, item) in items {
         item.set_checked(*v == value);
     }
-}
-
-/// 32x32 の簡易アイコン（左右 2 分割を表す。左=青系・右=灰系・枠線あり）。
-fn default_icon() -> Icon {
-    const S: u32 = 32;
-    let mut rgba = Vec::with_capacity((S * S * 4) as usize);
-    for y in 0..S {
-        for x in 0..S {
-            let border = x == 0 || y == 0 || x == S - 1 || y == S - 1 || x == S / 2;
-            let (r, g, b) = if border {
-                (40, 40, 40)
-            } else if x < S / 2 {
-                (70, 130, 200)
-            } else {
-                (200, 200, 205)
-            };
-            rgba.extend_from_slice(&[r, g, b, 255]);
-        }
-    }
-    Icon::from_rgba(rgba, S, S).expect("32x32 RGBA is a valid icon")
 }
