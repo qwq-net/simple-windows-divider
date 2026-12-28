@@ -1,7 +1,5 @@
 //! モニタ（作業領域）の取得。Per-Monitor v2 aware 前提で物理ピクセル座標を返す。
 
-use std::mem::size_of;
-
 use windows::core::BOOL;
 use windows::Win32::Foundation::{HWND, LPARAM, RECT};
 use windows::Win32::Graphics::Gdi::{
@@ -44,7 +42,7 @@ pub fn enumerate() -> Vec<MonitorInfo> {
             None,
             None,
             Some(enum_proc),
-            LPARAM(&mut out as *mut Vec<MonitorInfo> as isize),
+            LPARAM(&raw mut out as isize),
         );
     }
     out

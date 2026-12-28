@@ -43,29 +43,22 @@ pub fn should_intervene(hwnd: HWND, exclusions: &Exclusions) -> Interventability
     if exclusions.skip_when_fullscreen && is_fullscreen_context(hwnd) {
         return Interventability::SkipFullscreen;
     }
-    if let Some(exe) = window_info::window_exe(hwnd) {
-        if exclusions.excludes(&exe) {
-            return Interventability::SkipExcluded;
-        }
+    if let Some(exe) = window_info::window_exe(hwnd)
+        && exclusions.excludes(&exe)
+    {
+        return Interventability::SkipExcluded;
     }
     Interventability::Ok
 }
 
 /// フルスクリーン/排他状態か。システム通知状態と「モニタ全体を覆う矩形」の両面で判定する。
 fn is_fullscreen_context(hwnd: HWND) -> bool {
-    if let Ok(state) = unsafe { SHQueryUserNotificationState() } {
-        // 全画面 D3D に加え、全画面ゲームが返しうる BUSY も介入回避とする。
-        if state == QUNS_RUNNING_D3D_FULL_SCREEN || state == QUNS_BUSY {
-            return true;
-        }
+    // 全画面 D3D に加え、全画面ゲームが返しうる BUSY も介入回避とする。
+    if let Ok(QUNS_RUNNING_D3D_FULL_SCREEN | QUNS_BUSY) = unsafe { SHQueryUserNotificationState() } {
+        return true;
     }
-    if let (Some(win), Some(mon)) = (
-        window_ops::window_rect(hwnd),
-        monitor::monitor_for_window(hwnd),
-    ) {
-        if win.covers(mon.full) {
-            return true;
-        }
+    match (window_ops::window_rect(hwnd), monitor::monitor_for_window(hwnd)) {
+        (Some(win), Some(mon)) => win.covers(mon.full),
+        _ => false,
     }
-    false
 }

@@ -35,13 +35,11 @@ pub fn disable_snap(disable_assist: bool) -> SnapBackup {
     }
     broadcast_winarranging(false);
 
-    if disable_assist {
-        if let Ok(key) = CURRENT_USER.create(ADVANCED) {
-            for name in ASSIST_VALUES {
-                let prev = key.get_u32(name).ok();
-                backup.snap_assist.push(((*name).to_string(), prev));
-                let _ = key.set_u32(name, 0);
-            }
+    if disable_assist && let Ok(key) = CURRENT_USER.create(ADVANCED) {
+        for name in ASSIST_VALUES {
+            let prev = key.get_u32(name).ok();
+            backup.snap_assist.push(((*name).to_string(), prev));
+            let _ = key.set_u32(name, 0);
         }
     }
     backup
@@ -82,14 +80,8 @@ pub fn restore_snap(backup: &SnapBackup) {
 /// `pvParam` がブール値そのもの（FALSE=null, TRUE=非0）を表す SPI のイディオムに従う。
 /// `SPIF_UPDATEINIFILE` でレジストリにも反映、`SPIF_SENDCHANGE` で `WM_SETTINGCHANGE` を配信する。
 fn broadcast_winarranging(enabled: bool) {
-    // ここでの 1 はダングリングポインタではなく「値 TRUE」を PVOID へ符号化したもの（上記の SPI イディオム）。
-    // clippy の dangling_mut 提案は c_void の alignment が 1 である偶然に依存し意図を曖昧にするため使わない。
-    #[allow(clippy::manual_dangling_ptr)]
-    let pv: *mut core::ffi::c_void = if enabled {
-        1usize as *mut core::ffi::c_void
-    } else {
-        core::ptr::null_mut()
-    };
+    // ポインタではなくブール値そのもの（TRUE=1 / FALSE=0）を PVOID へ符号化する（上記の SPI イディオム）。
+    let pv = core::ptr::without_provenance_mut(usize::from(enabled));
     unsafe {
         let _ = SystemParametersInfoW(
             SPI_SETWINARRANGING,

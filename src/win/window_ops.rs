@@ -1,8 +1,5 @@
 //! ウィンドウの取得・移動・状態変更（文書化された user32 API のみ）。
 
-use core::ffi::c_void;
-use std::mem::size_of;
-
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_EXTENDED_FRAME_BOUNDS};
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -54,7 +51,7 @@ fn dwm_frame(hwnd: HWND) -> Option<Rect> {
         DwmGetWindowAttribute(
             hwnd,
             DWMWA_EXTENDED_FRAME_BOUNDS,
-            &mut r as *mut RECT as *mut c_void,
+            (&raw mut r).cast(),
             size_of::<RECT>() as u32,
         )
     }

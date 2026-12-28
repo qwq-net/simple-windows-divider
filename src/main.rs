@@ -41,11 +41,12 @@ fn windows_main() {
 /// ファイルへのローテーションログを初期化する（トレイ常駐で stderr が見えないため）。
 #[cfg(windows)]
 fn init_logging() {
+    use std::path::{Path, PathBuf};
     use tracing_subscriber::EnvFilter;
 
     let log_dir = windows_divider::config::default_path()
-        .and_then(|p| p.parent().map(|d| d.to_path_buf()))
-        .unwrap_or_else(|| std::path::PathBuf::from("."));
+        .and_then(|p| p.parent().map(Path::to_path_buf))
+        .unwrap_or_else(|| PathBuf::from("."));
     let _ = std::fs::create_dir_all(&log_dir);
 
     let file_appender = tracing_appender::rolling::daily(&log_dir, "windows-divider.log");

@@ -21,8 +21,7 @@ pub const WM_APP_CONFIG_RELOAD: u32 = WM_APP + 1;
 /// 生成自体に失敗したら `Err`。
 pub fn create() -> windows::core::Result<HWND> {
     unsafe {
-        let hmodule = GetModuleHandleW(None)?;
-        let hinstance = HINSTANCE(hmodule.0);
+        let hinstance: HINSTANCE = GetModuleHandleW(None)?.into();
         let class_name = w!("windows_divider_msg_window");
 
         let wc = WNDCLASSW {

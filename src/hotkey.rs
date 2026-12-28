@@ -133,10 +133,10 @@ fn key_to_vk(up: &str) -> Option<u16> {
             return Some(c as u16); // 'A'..'Z' = 0x41.., '0'..'9' = 0x30..
         }
     }
-    if let Some(n) = up.strip_prefix('F').and_then(|d| d.parse::<u16>().ok()) {
-        if (1..=24).contains(&n) {
-            return Some(0x70 + (n - 1)); // VK_F1 = 0x70
-        }
+    if let Some(n) = up.strip_prefix('F').and_then(|d| d.parse::<u16>().ok())
+        && (1..=24).contains(&n)
+    {
+        return Some(0x70 + (n - 1)); // VK_F1 = 0x70
     }
     let vk = match up {
         "LEFT" => 0x25,

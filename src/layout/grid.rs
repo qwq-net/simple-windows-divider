@@ -171,10 +171,10 @@ fn estimate_axis(start: i32, end: i32, length: i32, cells: u32) -> (u32, u32) {
         (gap <= HALF_ALIGN_TOLERANCE && (0.0..=(cells * UNITS_PER_CELL) as f64).contains(&boundary))
             .then_some(boundary as u32)
     };
-    if let (Some(s), Some(e)) = (half_boundary(start), half_boundary(end)) {
-        if s < e {
-            return (s, e - 1);
-        }
+    if let (Some(s), Some(e)) = (half_boundary(start), half_boundary(end))
+        && s < e
+    {
+        return (s, e - 1);
     }
 
     let max = cells as i64 - 1;

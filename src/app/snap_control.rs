@@ -34,12 +34,10 @@ impl SnapControl {
             self.persist(&backup);
             self.backup = Some(backup);
             tracing::info!("native snap disabled");
-        } else if !want_disable {
-            if let Some(backup) = self.backup.take() {
-                snap::restore_snap(&backup);
-                self.clear();
-                tracing::info!("native snap restored");
-            }
+        } else if !want_disable && let Some(backup) = self.backup.take() {
+            snap::restore_snap(&backup);
+            self.clear();
+            tracing::info!("native snap restored");
         }
     }
 
