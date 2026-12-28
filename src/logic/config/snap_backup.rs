@@ -55,19 +55,13 @@ pub fn save(path: &Path, backup: &SnapBackup) -> Result<(), ConfigError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
-
-    /// テスト毎に固有の一時ファイルのパスを返す。前回の残りは消しておく。
-    fn temp_file(tag: &str) -> PathBuf {
-        let path = std::env::temp_dir().join(format!("windows-divider-snap-{tag}.toml"));
-        let _ = fs::remove_file(&path);
-        path
-    }
+    use crate::logic::test_dir::TestDir;
 
     /// 元から無い値が混ざっていても保存でき、読み戻すと一致する。
     #[test]
     fn roundtrips_with_missing_values() {
-        let path = temp_file("missing-values");
+        let dir = TestDir::new("snap-missing-values");
+        let path = dir.file("snap_backup.toml");
         let mut backup = SnapBackup { window_arranging: Some("1".into()), ..Default::default() };
         backup.record_assist("SnapAssist", Some(1));
         backup.record_assist("SnapFill", None);
@@ -76,40 +70,39 @@ mod tests {
         assert_eq!(loaded, backup);
         assert_eq!(loaded.snap_assist, vec![("SnapAssist".to_string(), 1)]);
         assert_eq!(loaded.snap_assist_missing, vec!["SnapFill".to_string()]);
-        let _ = fs::remove_file(&path);
     }
 
     /// 何も値が無かった環境（すべて未設定）でも保存できる。
     #[test]
     fn roundtrips_when_nothing_was_set() {
-        let path = temp_file("nothing-set");
+        let dir = TestDir::new("snap-nothing-set");
+        let path = dir.file("snap_backup.toml");
         let mut backup = SnapBackup::default();
         backup.record_assist("SnapAssist", None);
         save(&path, &backup).unwrap();
         assert_eq!(load(&path).unwrap(), Some(backup));
-        let _ = fs::remove_file(&path);
     }
 
     /// 旧版が残したファイル（`snap_assist_missing` が無い）も読める。
     #[test]
     fn loads_file_written_by_older_version() {
-        let path = temp_file("older-version");
+        let dir = TestDir::new("snap-older-version");
+        let path = dir.file("snap_backup.toml");
         fs::write(&path, "window_arranging = \"1\"\nsnap_assist = [[\"SnapAssist\", 1], [\"SnapFill\", 0]]\n").unwrap();
         let loaded = load(&path).unwrap().unwrap();
         assert_eq!(loaded.window_arranging.as_deref(), Some("1"));
         assert_eq!(loaded.snap_assist, vec![("SnapAssist".to_string(), 1), ("SnapFill".to_string(), 0)]);
         assert!(loaded.snap_assist_missing.is_empty());
-        let _ = fs::remove_file(&path);
     }
 
     #[test]
     fn absent_file_is_none_and_broken_file_is_error() {
-        let path = temp_file("absent-or-broken");
+        let dir = TestDir::new("snap-absent-or-broken");
+        let path = dir.file("snap_backup.toml");
         assert_eq!(load(&path).unwrap(), None);
         for broken in ["", "not toml ["] {
             fs::write(&path, broken).unwrap();
             assert!(matches!(load(&path), Err(ConfigError::Parse(_))), "{broken:?} should be rejected");
         }
-        let _ = fs::remove_file(&path);
     }
 }

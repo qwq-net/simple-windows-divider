@@ -1,8 +1,10 @@
 //! タスクトレイ常駐の UI（アイコン＋右クリックメニュー）。
 //!
 //! 主要設定はメニュー内で直接変更できる。状態系はチェック式（[`CheckMenuItem`]）、分割数はサブメニューの
-//! 選択式（現在値にチェック）。詳細（ルール・除外など）は「設定ファイルを開く」で TOML を編集する。
+//! 選択式（現在値にチェック）。詳細（除外プロセスなど）は「設定ファイルを開く」で TOML を編集する。
 //! 操作は [`tray_icon::menu::MenuEvent`] のグローバルチャネルへ届き、`app` が [`Tray::poll`] で取り込む。
+
+use std::collections::HashMap;
 
 use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem, Submenu};
 use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
@@ -37,25 +39,19 @@ pub enum TrayCommand {
 /// トレイアイコン本体とメニュー項目を保持する。Drop でアイコンが消える。
 pub struct Tray {
     _tray: TrayIcon,
+    /// メニュー項目の id と、選択時に行う操作の対応。
+    commands: HashMap<MenuId, TrayCommand>,
     enabled_item: CheckMenuItem,
     disable_snap_item: CheckMenuItem,
     auto_aspect_item: CheckMenuItem,
     autostart_item: CheckMenuItem,
     columns_items: Vec<(u32, CheckMenuItem)>,
     rows_items: Vec<(u32, CheckMenuItem)>,
-    id_enabled: MenuId,
-    id_disable_snap: MenuId,
-    id_auto_aspect: MenuId,
-    id_autostart: MenuId,
-    id_open: MenuId,
-    id_reload: MenuId,
-    id_quit: MenuId,
 }
 
 impl Tray {
     /// トレイを生成する。`view` の状態（有効・スナップ無効・自動起動・列数・行数）を初期表示に反映する。
     pub fn new(view: &TrayView) -> Option<Tray> {
-        let menu = Menu::new();
         let enabled_item = CheckMenuItem::new("ウィンドウ管理を有効化", true, view.enabled, None);
         let disable_snap_item = CheckMenuItem::new("標準スナップを無効化", true, view.disable_snap, None);
         let auto_aspect_item = CheckMenuItem::new("アスペクト比で自動分割", true, view.auto_aspect, None);
@@ -68,18 +64,34 @@ impl Tray {
         let autostart_item = CheckMenuItem::new("ログオン時に自動起動", true, view.autostart, None);
         let quit_item = MenuItem::new("終了", true, None);
 
-        menu.append(&enabled_item).ok()?;
-        menu.append(&disable_snap_item).ok()?;
-        menu.append(&auto_aspect_item).ok()?;
-        menu.append(&PredefinedMenuItem::separator()).ok()?;
-        menu.append(&columns_menu).ok()?;
-        menu.append(&rows_menu).ok()?;
-        menu.append(&PredefinedMenuItem::separator()).ok()?;
-        menu.append(&open_item).ok()?;
-        menu.append(&reload_item).ok()?;
-        menu.append(&autostart_item).ok()?;
-        menu.append(&PredefinedMenuItem::separator()).ok()?;
-        menu.append(&quit_item).ok()?;
+        let menu = Menu::new();
+        menu.append_items(&[
+            &enabled_item,
+            &disable_snap_item,
+            &auto_aspect_item,
+            &PredefinedMenuItem::separator(),
+            &columns_menu,
+            &rows_menu,
+            &PredefinedMenuItem::separator(),
+            &open_item,
+            &reload_item,
+            &autostart_item,
+            &PredefinedMenuItem::separator(),
+            &quit_item,
+        ])
+        .ok()?;
+
+        let mut commands = HashMap::from([
+            (enabled_item.id().clone(), TrayCommand::ToggleEnabled),
+            (disable_snap_item.id().clone(), TrayCommand::ToggleDisableSnap),
+            (auto_aspect_item.id().clone(), TrayCommand::ToggleAutoAspect),
+            (open_item.id().clone(), TrayCommand::OpenSettings),
+            (reload_item.id().clone(), TrayCommand::ReloadConfig),
+            (autostart_item.id().clone(), TrayCommand::ToggleAutostart),
+            (quit_item.id().clone(), TrayCommand::Quit),
+        ]);
+        commands.extend(columns_items.iter().map(|(v, it)| (it.id().clone(), TrayCommand::SetColumns(*v))));
+        commands.extend(rows_items.iter().map(|(v, it)| (it.id().clone(), TrayCommand::SetRows(*v))));
 
         let tray = TrayIconBuilder::new()
             .with_menu(Box::new(menu))
@@ -89,47 +101,21 @@ impl Tray {
             .ok()?;
 
         Some(Tray {
-            id_enabled: enabled_item.id().clone(),
-            id_disable_snap: disable_snap_item.id().clone(),
-            id_auto_aspect: auto_aspect_item.id().clone(),
-            id_autostart: autostart_item.id().clone(),
-            id_open: open_item.id().clone(),
-            id_reload: reload_item.id().clone(),
-            id_quit: quit_item.id().clone(),
+            _tray: tray,
+            commands,
             enabled_item,
             disable_snap_item,
             auto_aspect_item,
             autostart_item,
             columns_items,
             rows_items,
-            _tray: tray,
         })
     }
 
     /// 保留中のメニューイベントを 1 件取り出してコマンド化する。無ければ `None`。
     pub fn poll(&self) -> Option<TrayCommand> {
         let ev = MenuEvent::receiver().try_recv().ok()?;
-        if ev.id == self.id_enabled {
-            Some(TrayCommand::ToggleEnabled)
-        } else if ev.id == self.id_disable_snap {
-            Some(TrayCommand::ToggleDisableSnap)
-        } else if ev.id == self.id_auto_aspect {
-            Some(TrayCommand::ToggleAutoAspect)
-        } else if ev.id == self.id_autostart {
-            Some(TrayCommand::ToggleAutostart)
-        } else if ev.id == self.id_open {
-            Some(TrayCommand::OpenSettings)
-        } else if ev.id == self.id_reload {
-            Some(TrayCommand::ReloadConfig)
-        } else if ev.id == self.id_quit {
-            Some(TrayCommand::Quit)
-        } else if let Some((v, _)) = self.columns_items.iter().find(|(_, it)| *it.id() == ev.id) {
-            Some(TrayCommand::SetColumns(*v))
-        } else if let Some((v, _)) = self.rows_items.iter().find(|(_, it)| *it.id() == ev.id) {
-            Some(TrayCommand::SetRows(*v))
-        } else {
-            None
-        }
+        self.commands.get(&ev.id).copied()
     }
 
     /// メニューのチェック表示を `view` の状態へ一括で合わせる。設定の直接編集やメニュー操作後の同期に使う。

@@ -22,30 +22,22 @@ pub fn atomic_write(path: &Path, bytes: &[u8]) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
-
-    fn temp_dir(tag: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("windows-divider-fsutil-{tag}"));
-        let _ = fs::remove_dir_all(&dir);
-        dir
-    }
+    use crate::logic::test_dir::TestDir;
 
     #[test]
     fn writes_bytes_and_creates_missing_parent_dirs() {
-        let dir = temp_dir("write");
-        let path = dir.join("nested/sub/data.bin");
+        let dir = TestDir::new("fsutil-write");
+        let path = dir.file("nested/sub/data.bin");
         atomic_write(&path, b"hello").unwrap();
         assert_eq!(fs::read(&path).unwrap(), b"hello");
-        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn overwrites_existing_file() {
-        let dir = temp_dir("overwrite");
-        let path = dir.join("data.bin");
+        let dir = TestDir::new("fsutil-overwrite");
+        let path = dir.file("data.bin");
         atomic_write(&path, b"first").unwrap();
         atomic_write(&path, b"second").unwrap();
         assert_eq!(fs::read(&path).unwrap(), b"second");
-        let _ = fs::remove_dir_all(&dir);
     }
 }

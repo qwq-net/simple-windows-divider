@@ -88,29 +88,11 @@ pub fn load_or_init(path: &Path) -> Result<Config, ConfigError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// テスト毎に固有の一時ディレクトリを用意し、Drop で後始末する。
-    struct TempDir(PathBuf);
-    impl TempDir {
-        fn new(tag: &str) -> Self {
-            let dir = std::env::temp_dir().join(format!("windows-divider-test-{tag}"));
-            let _ = fs::remove_dir_all(&dir);
-            fs::create_dir_all(&dir).unwrap();
-            TempDir(dir)
-        }
-        fn file(&self, name: &str) -> PathBuf {
-            self.0.join(name)
-        }
-    }
-    impl Drop for TempDir {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
-        }
-    }
+    use crate::logic::test_dir::TestDir;
 
     #[test]
     fn save_then_load_roundtrips() {
-        let tmp = TempDir::new("roundtrip");
+        let tmp = TestDir::new("config-roundtrip");
         let path = tmp.file("config.toml");
         let mut cfg = Config::default();
         cfg.general.disable_snap = false;
@@ -120,7 +102,7 @@ mod tests {
 
     #[test]
     fn save_overwrites_existing() {
-        let tmp = TempDir::new("overwrite");
+        let tmp = TestDir::new("config-overwrite");
         let path = tmp.file("config.toml");
         save(&path, &Config::default()).unwrap();
         let mut cfg2 = Config::default();
@@ -131,7 +113,7 @@ mod tests {
 
     #[test]
     fn save_creates_missing_parent_dirs() {
-        let tmp = TempDir::new("mkdir");
+        let tmp = TestDir::new("config-mkdir");
         let path = tmp.file("nested/sub/config.toml");
         save(&path, &Config::default()).unwrap();
         assert!(path.exists());
@@ -139,7 +121,7 @@ mod tests {
 
     #[test]
     fn load_missing_file_is_notfound() {
-        let tmp = TempDir::new("missing");
+        let tmp = TestDir::new("config-missing");
         let path = tmp.file("does-not-exist.toml");
         match load(&path) {
             Err(ConfigError::Io(e)) => assert_eq!(e.kind(), io::ErrorKind::NotFound),
@@ -149,7 +131,7 @@ mod tests {
 
     #[test]
     fn load_or_init_creates_then_reads() {
-        let tmp = TempDir::new("init");
+        let tmp = TestDir::new("config-init");
         let path = tmp.file("config.toml");
         assert!(!path.exists());
         let created = load_or_init(&path).unwrap();

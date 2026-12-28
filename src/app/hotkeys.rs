@@ -12,11 +12,10 @@ use crate::logic::config::schema::Hotkeys;
 use crate::logic::hotkey::parse;
 use crate::win::hotkey as winhotkey;
 
-/// 登録済みホットキー id → アクションの対応と、解除用の id 一覧を保持する。
+/// 登録済みホットキー id → アクションの対応を保持する。登録に成功した id だけが入る。
 #[derive(Default)]
 pub struct HotkeyRegistry {
     actions: HashMap<i32, HotkeyAction>,
-    registered_ids: Vec<i32>,
 }
 
 impl HotkeyRegistry {
@@ -32,14 +31,13 @@ impl HotkeyRegistry {
                 Ok(hk) => match winhotkey::register(hwnd, id, hk) {
                     Ok(()) => {
                         self.actions.insert(id, b.action);
-                        self.registered_ids.push(id);
                     }
                     Err(e) => tracing::warn!("hotkey '{}' ({}) register failed: {e}", b.name, b.chord),
                 },
                 Err(e) => tracing::warn!("hotkey '{}' parse failed: {e}", b.name),
             }
         }
-        tracing::info!("registered {} hotkeys", self.registered_ids.len());
+        tracing::info!("registered {} hotkeys", self.actions.len());
     }
 
     /// `WM_HOTKEY` の id に対応するアクション。未登録の id なら `None`。
@@ -49,9 +47,8 @@ impl HotkeyRegistry {
 
     /// 登録済みホットキーをすべて解除し、対応表も空にする（リロード前・終了時）。
     pub fn unregister_all(&mut self, hwnd: HWND) {
-        for id in self.registered_ids.drain(..) {
+        for (id, _) in self.actions.drain() {
             winhotkey::unregister(hwnd, id);
         }
-        self.actions.clear();
     }
 }

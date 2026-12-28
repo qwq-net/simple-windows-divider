@@ -10,3 +10,6 @@ pub mod fsutil;
 pub mod hotkey;
 pub mod layout;
 pub mod window_style;
+
+#[cfg(test)]
+mod test_dir;
