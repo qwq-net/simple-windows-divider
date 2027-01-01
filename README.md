@@ -6,7 +6,7 @@ Windows 標準のスナップをよりシンプルにした、ウィンドウ配
 
 ## 使い方
 
-1. [Releases](https://github.com/qwq-net/simple-windows-divider/releases) から zip をダウンロードし、展開します。
+1. [Releases](https://github.com/intnqwq/simple-windows-divider/releases) から zip をダウンロードし、展開します。
 2. `windows-divider.exe` を実行します。起動後はタスクトレイに常駐します。
 3. 対象のウィンドウを選択し、次のキーで操作します。
 
